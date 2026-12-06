@@ -109,7 +109,7 @@ Describe 'icp' {
             $p = (Get-Command icp).Parameters
             $p['ScriptBlock'].Attributes.Where({ $_ -is [Parameter] }).Position | Should -Be 0
             $p['ScriptBlock'].Attributes.Where({ $_ -is [Parameter] }).Mandatory | Should -BeTrue
-            foreach ($n in 'MaxLinesPerCommand', 'MaxLineLength', 'Raw', 'ContinueOnError', 'MaxClipboardChars') {
+            foreach ($n in 'MaxLinesPerCommand', 'MaxLineLength', 'Raw', 'ContinueOnError', 'MaxClipboardChars', 'Stdout') {
                 $p[$n].Attributes.Where({ $_ -is [Parameter] }).Position | Should -BeLessThan 0
             }
             { icp { 1 } 50 } | Should -Throw
@@ -773,6 +773,145 @@ Describe 'icp' {
 
         It 'o módulo AgentTools está na versão 1.1.0' {
             (Get-Module AgentTools).Version.ToString() | Should -Be '1.1.0'
+        }
+    }
+
+    Context 'Ajuste 9. Entrega em stdout (-Stdout, automático via SSH_CONNECTION, desktop preservado)' {
+        BeforeAll {
+            $dirSt = Join-Path $env:TEMP "icp-stdout-$([guid]::NewGuid().ToString('N'))"
+            $null = New-Item -ItemType Directory -Path $dirSt -Force
+            $script:SshAntesSt = $env:SSH_CONNECTION
+            $script:LogAntesSt = $env:AGENTTOOLS_ICP_LOGDIR
+            $env:AGENTTOOLS_ICP_LOGDIR = Join-Path $dirSt 'logs'
+
+            # Roda icp devolvendo o que saiu no pipeline (stdout) e o que foi ao clipboard.
+            function Invoke-IcpStdout {
+                param([scriptblock]$Bloco, [hashtable]$Params = @{})
+                $global:IcpTesteClip = $null
+                $pipe = @(icp $Bloco @Params)
+                [pscustomobject]@{
+                    Pipeline = $pipe
+                    Clip     = $global:IcpTesteClip
+                }
+            }
+        }
+        AfterAll {
+            $env:SSH_CONNECTION = $script:SshAntesSt
+            $env:AGENTTOOLS_ICP_LOGDIR = $script:LogAntesSt
+            if (Test-Path -LiteralPath $dirSt) { Remove-Item -LiteralPath $dirSt -Recurse -Force -ErrorAction Ignore }
+        }
+
+        It '-Stdout entrega o relatório v2 completo no pipeline, sem clipboard e sem icp-logs' {
+            $env:SSH_CONNECTION = $null
+            $out = Invoke-IcpStdout { 'saida-stdout-ag1' } @{ Stdout = $true }
+            $out.Pipeline.Count | Should -Be 1
+            $rel = [string]$out.Pipeline[0]
+            $rel | Should -Match '<icp_relatorio versao="2"'
+            $rel | Should -Match 'saida-stdout-ag1'
+            $rel | Should -Match '</icp_relatorio>'
+            $out.Clip | Should -BeNullOrEmpty
+            @(Get-ChildItem -LiteralPath $env:AGENTTOOLS_ICP_LOGDIR -Filter 'icp-*' -ErrorAction Ignore).Count | Should -Be 0
+            Should -Invoke Set-Clipboard -ModuleName AgentTools -Times 0 -Exactly
+        }
+
+        It '-Stdout ignora -MaxClipboardChars: relatório completo, sem resumo e sem icp-logs' {
+            $env:SSH_CONNECTION = $null
+            $out = Invoke-IcpStdout { 1..30 | ForEach-Object { "linha-st-$_-" + ('w' * 60) } } @{ Stdout = $true; MaxClipboardChars = 500 }
+            $out.Pipeline.Count | Should -Be 1
+            $rel = [string]$out.Pipeline[0]
+            $rel.Length | Should -BeGreaterThan 500
+            $rel | Should -Not -Match 'completo="arquivo"'
+            $rel | Should -Match 'linha-st-30-'
+            $rel | Should -Match '</icp_relatorio>'
+            $out.Clip | Should -BeNullOrEmpty
+            @(Get-ChildItem -LiteralPath $env:AGENTTOOLS_ICP_LOGDIR -Filter 'icp-*' -ErrorAction Ignore).Count | Should -Be 0
+        }
+
+        It 'automático: SSH_CONNECTION preenchida e sem -OutFile entrega XML no stdout' {
+            $env:SSH_CONNECTION = '203.0.113.7 51234 198.51.100.9 22'
+            $out = Invoke-IcpStdout { 'saida-ssh-auto' }
+            $out.Pipeline.Count | Should -Be 1
+            $rel = [string]$out.Pipeline[0]
+            $rel | Should -Match 'saida-ssh-auto'
+            $out.Clip | Should -BeNullOrEmpty
+            Should -Invoke Set-Clipboard -ModuleName AgentTools -Times 0 -Exactly
+        }
+
+        It 'automático desligado: SSH_CONNECTION com -OutFile (precedência) grava arquivo e nada no pipeline' {
+            $env:SSH_CONNECTION = '203.0.113.7 51234 198.51.100.9 22'
+            $arq = Join-Path $dirSt 'precedencia.txt'
+            $out = Invoke-IcpStdout { 'saida-outfile-pre' } @{ OutFile = $arq }
+            $out.Pipeline.Count | Should -Be 0
+            $out.Clip | Should -BeNullOrEmpty
+            $txt = [IO.File]::ReadAllText($arq)
+            $txt | Should -Match 'saida-outfile-pre'
+            $txt | Should -Match '</icp_relatorio>'
+        }
+
+        It 'presença de -OutFile vazio veta o automático em SSH (sem stdout e sem clipboard)' {
+            $env:SSH_CONNECTION = '203.0.113.7 51234 198.51.100.9 22'
+            $out = Invoke-IcpStdout { 'saida-vazia-veto' } @{ OutFile = '' }
+            $out.Pipeline.Count | Should -Be 0
+            $out.Clip | Should -BeNullOrEmpty
+            Should -Invoke Write-Host -ModuleName AgentTools -ParameterFilter { "$Object" -like '*-OutFile vazio*não foi gravado nem copiado*' }
+        }
+
+        It 'prioriza XML no stdout mesmo com outro formato explícito ou configurado' {
+            $formatoAntes = $env:AGENTTOOLS_ICP_FORMAT
+            try {
+                $env:AGENTTOOLS_ICP_FORMAT = 'yaml'
+                $env:SSH_CONNECTION = $null
+                $explicito = Invoke-IcpStdout { 'xml-explicito' } @{ Stdout = $true; Format = 'json' }
+                ([xml]$explicito.Pipeline[0]).DocumentElement.Name | Should -Be 'icp_relatorio'
+
+                $env:SSH_CONNECTION = '203.0.113.7 51234 198.51.100.9 22'
+                $automatico = Invoke-IcpStdout { 'xml-automatico' }
+                ([xml]$automatico.Pipeline[0]).DocumentElement.Name | Should -Be 'icp_relatorio'
+            }
+            finally {
+                $env:AGENTTOOLS_ICP_FORMAT = $formatoAntes
+            }
+        }
+
+        It 'desktop preservado: sem SSH_CONNECTION e sem -Stdout, relatório no clipboard e pipeline vazio' {
+            $env:SSH_CONNECTION = $null
+            $out = Invoke-IcpStdout { 'saida-desktop' }
+            $out.Pipeline.Count | Should -Be 0
+            $out.Clip | Should -Match '<icp_relatorio versao="2"'
+            $out.Clip | Should -Match 'saida-desktop'
+            @(Get-ChildItem -LiteralPath $env:AGENTTOOLS_ICP_LOGDIR -Filter 'icp-*' -ErrorAction Ignore).Count | Should -Be 0
+        }
+
+        It '-Stdout entrega relatório bloqueado no pré-voo pelo pipeline' {
+            $env:SSH_CONNECTION = $null
+            $out = Invoke-IcpStdout ([scriptblock]::Create('NOME=valor; git status')) @{ Stdout = $true }
+            $out.Pipeline.Count | Should -Be 1
+            $rel = [string]$out.Pipeline[0]
+            $rel | Should -Match ([regex]::Escape('resultado="BLOQUEADO no pré-voo (0 de 2 executados)"'))
+        }
+
+        It 'stdout redirecionado em pwsh -File contém somente o relatório; a UI vai para o stderr' {
+            $env:SSH_CONNECTION = $null
+            $filho = Join-Path $dirSt 'filho-stdout.ps1'
+            @"
+param(`$Mod)
+Import-Module `$Mod -Force
+function global:Set-Clipboard { throw 'Clipboard chamado em modo stdout.' }
+icp -Stdout { Write-Output 'LINHA-STDOUT-PURA' }
+"@ | Set-Content -LiteralPath $filho -Encoding utf8
+            $outArq = Join-Path $dirSt 'filho-stdout.txt'
+            $errArq = Join-Path $dirSt 'filho-stderr.txt'
+            pwsh -NoProfile -NoLogo -File $filho -Mod $__mod 1> $outArq 2> $errArq
+            $stdout = [IO.File]::ReadAllText($outArq)
+            $stderr = [IO.File]::ReadAllText($errArq)
+            $stdout | Should -Match '<icp_relatorio versao="2"'
+            $stdout | Should -Match 'LINHA-STDOUT-PURA'
+            $stdout | Should -Match '</icp_relatorio>'
+            ($stdout.TrimEnd() -split '\r?\n')[-1] | Should -Be '</icp_relatorio>'
+            $stdout | Should -Not -Match '\[1/1\]'
+            $stdout | Should -Not -Match '--- Resultado'
+            $stderr | Should -Match '\[1/1\]'
+            $stderr | Should -Match '--- Resultado: OK'
         }
     }
 
@@ -2864,6 +3003,43 @@ icp -NoClipboard -NoStatus -OutFile '$($arqOut.Replace("'", "''"))' {
             finally {
                 $ps.Dispose()
                 Remove-Item -LiteralPath $arqOut -Force -ErrorAction Ignore
+            }
+        }
+
+        It 'Ctrl+C em -Stdout emite o relatório parcial no stdout real (sem clipboard e sem arquivo)' {
+            $psdPath = Join-Path (Get-Module AgentTools).ModuleBase 'AgentTools.psd1'
+            $sw = [IO.StringWriter]::new()
+            $consOutAntes = [Console]::Out
+            [Console]::SetOut($sw)
+            $ps = [powershell]::Create()
+            try {
+                $null = $ps.AddScript(@"
+Import-Module '$($psdPath.Replace("'", "''"))' -Force
+function global:Set-Clipboard { throw 'Clipboard chamado em modo stdout.' }
+icp -Stdout -NoStatus {
+    'antes-ctrlc-stdout'
+    `$null = Start-Process pwsh -ArgumentList @('-NoProfile', '-NoLogo', '-Command', 'Start-Sleep 30') -WindowStyle Hidden
+    Start-Sleep 20
+    'segundo-nao-rodou'
+}
+"@)
+                $async = $ps.BeginInvoke()
+                Start-Sleep -Milliseconds 1300
+                $stopAsync = $ps.BeginStop($null, $null)
+                $null = $stopAsync.AsyncWaitHandle.WaitOne(8000)
+                try { $ps.EndInvoke($async) } catch { $null = $_ }
+
+                $stdoutTexto = $sw.ToString()
+                $stdoutTexto | Should -Match '<icp_relatorio versao="2"'
+                $stdoutTexto | Should -Match 'resultado="INTERROMPIDO pelo operador \(3 de 4 executados\)"'
+                $stdoutTexto | Should -Match 'antes-ctrlc-stdout'
+                $stdoutTexto | Should -Match '<comando n="3" status="INTERROMPIDO"[^>]*>'
+                $stdoutTexto | Should -Match '<comando n="4" status="NAO_EXECUTADO">'
+            }
+            finally {
+                [Console]::SetOut($consOutAntes)
+                $ps.Dispose()
+                $sw.Dispose()
             }
         }
 

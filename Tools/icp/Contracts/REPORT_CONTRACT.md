@@ -10,6 +10,12 @@ Este documento especifica o formato único **`versao="2"`** gerado pelo `icp` (`
 
 > **Substituição direta:** a `versao="2"` substitui a `v1` em definitivo a partir da `0.9.5` (não há modo legado `v1`).
 
+### Entrega do XML no stdout
+
+Use `-Stdout` para receber o relatório XML v2 completo no pipeline PowerShell. Em uma sessão com `SSH_CONNECTION` preenchida, esse modo é automático. Se `-OutFile` estiver presente, mesmo com valor vazio, vale o fluxo de entrega em arquivo. O modo stdout usa XML independentemente de `-Format` e `AGENTTOOLS_ICP_FORMAT`.
+
+O relatório segue os limites de captura dos comandos. Ao entregar o XML, o `icp` dispensa a área de transferência, o resumo por `-MaxClipboardChars` e o arquivo em `icp-logs`. Quando o stdout do processo está redirecionado, as mensagens do motor vão para o stderr. Após `Ctrl+C`, o relatório parcial é escrito diretamente no stdout do processo.
+
 ---
 
 ## 1. Estrutura raiz e modos de entrega

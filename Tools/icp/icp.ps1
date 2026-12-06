@@ -45,6 +45,12 @@
       • Acima de MaxClipboardChars, grava em %TEMP%\AgentTools\icp-logs
         (ou $env:AGENTTOOLS_ICP_LOGDIR) com criação exclusiva e limpeza > 7 dias
         (.txt, .json, .md, .yaml, .toml).
+      • Em SSH (SSH_CONNECTION preenchida) sem -OutFile, o relatório v2 completo vai
+        direto ao stdout/pipeline em XML. -Stdout ativa esse comportamento em
+        qualquer sessão sem -OutFile: sem clipboard, sem
+        icp-logs e sem reduções/resumos por limite do clipboard. Com o stdout
+        redirecionado (pwsh -File > arquivo), a UI do operador vai para o stderr
+        para o stdout receber somente o relatório. -OutFile tem precedência.
       • Para esta ajuda completa em TUI colorida com parâmetros e exemplos, rode: icp -Help -Full
 
     ▸ REFERÊNCIA VISUAL DOS ESTADOS
@@ -80,6 +86,7 @@
         -NoStatus                   Desliga animação da linha de status ao vivo
       Destino, Segurança & Ajuda:
         -OutFile <caminho>          Grava relatório completo em arquivo (sem clipboard)
+        -Stdout                     Relatório completo no stdout/pipeline (automático com SSH_CONNECTION)
         -NoClipboard                Não altera a área de transferência
         -MaxClipboardChars <N>      Acima disso grava em icp-logs (padrão: 20000)
         -NoMask                     Desliga ocultação de segredos
@@ -95,6 +102,9 @@
 
     ▸ ORIENTAÇÃO PARA AGENTES DE IA (uso autônomo / verificação)
       • Prefira: icp -OutFile .\relatorio.json -Format json { <comandos> } (ou xml padrão).
+      • Em sessões SSH (SSH_CONNECTION preenchida), o icp entrega o relatório v2 completo
+        no stdout/pipeline por padrão; com -OutFile ele vai para o arquivo (precedência
+        sobre -Stdout). Com stdout redirecionado, a UI do operador sai no stderr.
       • Inspecione versão e contrato com:
           Get-Module -ListAvailable AgentTools
           Get-Help icp -Full
@@ -167,11 +177,26 @@
     espaços: aviso, sem gravar e sem copiar. Com ele, o icp não usa a área de
     transferência nem cria arquivo em icp-logs. Pasta inexistente ou erro de
     escrita: aviso em amarelo na tela, sem exceção e sem cair para a área de
-    transferência. Pensado para uso por agentes.
+    transferência. Pensado para uso por agentes. Tem precedência sobre -Stdout:
+    com -OutFile informado (mesmo vazio) o relatório não sai no stdout/pipeline.
+    .PARAMETER Stdout
+    Entrega o relatório XML v2 completo diretamente no
+    stdout/pipeline da chamada, sem usar a área de transferência, sem gravar em
+    icp-logs e ignorando -MaxClipboardChars. Em Ctrl+C, o relatório parcial é
+    emitido no stdout real. Com o stdout redirecionado (por exemplo,
+    'pwsh -File script.ps1 > saida.txt' ou um agente capturando o processo), as
+    mensagens de UI do operador (progresso, avisos, rodapé) são recapturadas e
+    reemitidas no stderr para o stdout conter somente o relatório v2; em terminal
+    interativo a UI continua ao vivo na tela. O mesmo comportamento é automático
+    quando SSH_CONNECTION está preenchida e -OutFile não foi passado. -OutFile
+    tem precedência. O modo stdout usa XML independentemente de -Format e
+    AGENTTOOLS_ICP_FORMAT.
     .PARAMETER NoClipboard
     Não usa a área de transferência. O resto continua igual: a tela e, se o
     relatório passar de MaxClipboardChars, o arquivo em icp-logs. Com OutFile não
-    muda nada (OutFile já dispensa a área de transferência).
+    muda nada (OutFile já dispensa a área de transferência). Em modo stdout
+    (-Stdout ou automático via SSH_CONNECTION) a área de transferência nunca é
+    usada, então -NoClipboard é redundante.
     .PARAMETER AllowTrailingBackslash
     Permite barra invertida isolada (\) sem aspas no fim de um comando. Sem este
     parâmetro, o icp bloqueia o bloco no pré-voo antes de executar o primeiro
@@ -211,7 +236,7 @@
     .INPUTS
     Nenhum objeto via pipeline (posição 0 recebe [scriptblock] em -Exec; sem argumentos abre o compositor interativo).
     .OUTPUTS
-    Sem objetos no pipeline. Exibe saída colorida na tela e envia relatório v2 (XML, JSON ou Markdown) à área de transferência ou -OutFile.
+    Sem objetos no pipeline por padrão: exibe saída colorida na tela e envia relatório v2 (XML, JSON ou Markdown) à área de transferência ou -OutFile. Com -Stdout (ou automaticamente via SSH_CONNECTION), o relatório XML v2 completo sai no stdout/pipeline e a UI do operador vai para o stderr quando o stdout estiver redirecionado.
     .EXAMPLE
     icp
     Abre o cartão de abertura e o compositor interativo linha a linha (com realce PSReadLine e rejeição imediata de pré-voo/erros).
@@ -242,6 +267,9 @@
     .EXAMPLE
     icp -Interactive { Remove-Item 'Cert:\CurrentUser\Root\<thumbprint>' }
     Executa com passthrough de UI/console no Windows registrando o comando como interativo no relatório v2.
+    .EXAMPLE
+    icp -Stdout { git status --short } > .\relatorio.xml
+    Grava o relatório XML v2 completo em relatorio.xml pelo redirecionamento do PowerShell.
     .EXAMPLE
     icp -Help -Full
     Exibe a ajuda TUI colorida completa com entradas/saídas, parâmetros e exemplos no terminal.
@@ -287,6 +315,8 @@
         [Parameter(ParameterSetName = 'Exec')]
         [switch]$NoClipboard,
         [Parameter(ParameterSetName = 'Exec')]
+        [switch]$Stdout,
+        [Parameter(ParameterSetName = 'Exec')]
         [switch]$AllowTrailingBackslash,
         [Parameter(ParameterSetName = 'Exec')]
         [switch]$Explain,
@@ -321,15 +351,52 @@
         Write-Error -Message "icp: falha ao carregar a ferramenta 'icp': $($_.Exception.Message)" -ErrorId 'IcpLoadFailure'
         return
     }
-    Invoke-IcpEngine -ScriptBlock $ScriptBlock -Format $Format -FormatExplicit ($PSBoundParameters.ContainsKey('Format')) `
-        -MaxLinesPerCommand $MaxLinesPerCommand `
-        -MaxLineLength $MaxLineLength -Raw:$Raw -ContinueOnError:$ContinueOnError `
-        -AllowedExitCodes $AllowedExitCodes -MaxClipboardChars $MaxClipboardChars `
-        -NoMask:$NoMask -RedirectTailLines $RedirectTailLines -OutFile $OutFile `
-        -NoClipboard:$NoClipboard -AllowTrailingBackslash:$AllowTrailingBackslash `
-        -Explain:$Explain -Step:$Step -Interactive:$Interactive -CompactLive:$CompactLive -NoStatus:$NoStatus `
-        -CommandTimeoutSeconds $CommandTimeoutSeconds -KeepBlock:$KeepBlock `
-        -Help:$Help -Full:$Full -Demo:$Demo `
-        -ModoOutFile ($PSBoundParameters.ContainsKey('OutFile')) `
-        -CallerInvocation $MyInvocation -ParameterSetName $PSCmdlet.ParameterSetName
+    $outFilePassado = $PSBoundParameters.ContainsKey('OutFile')
+    $modoStdout = -not $outFilePassado -and ($Stdout -or -not [string]::IsNullOrEmpty($env:SSH_CONNECTION))
+
+    $icpArgs = @{
+        ScriptBlock            = $ScriptBlock
+        Format                 = $Format
+        FormatExplicit         = $PSBoundParameters.ContainsKey('Format')
+        MaxLinesPerCommand     = $MaxLinesPerCommand
+        MaxLineLength          = $MaxLineLength
+        Raw                    = [bool]$Raw
+        ContinueOnError        = [bool]$ContinueOnError
+        AllowedExitCodes       = $AllowedExitCodes
+        MaxClipboardChars      = $MaxClipboardChars
+        NoMask                 = [bool]$NoMask
+        RedirectTailLines      = $RedirectTailLines
+        OutFile                = $OutFile
+        NoClipboard            = [bool]$NoClipboard
+        AllowTrailingBackslash = [bool]$AllowTrailingBackslash
+        Explain                = [bool]$Explain
+        Step                   = [bool]$Step
+        Interactive            = [bool]$Interactive
+        CompactLive            = [bool]$CompactLive
+        NoStatus               = [bool]$NoStatus
+        CommandTimeoutSeconds  = $CommandTimeoutSeconds
+        KeepBlock              = [bool]$KeepBlock
+        Help                   = [bool]$Help
+        Full                   = [bool]$Full
+        Demo                   = [bool]$Demo
+        ModoOutFile            = $outFilePassado
+        ModoStdout             = $modoStdout
+        CallerInvocation       = $MyInvocation
+        ParameterSetName       = $PSCmdlet.ParameterSetName
+    }
+    if ($modoStdout -and [Console]::IsOutputRedirected) {
+        # Com o stdout redirecionado (pwsh -File > arquivo, SSH, agentes), o stdout recebe
+        # somente o relatório v2 completo: as mensagens de UI do operador (Write-Host) são
+        # recapturadas do stream de informação e reemitidas no stderr.
+        Invoke-IcpEngine @icpArgs 6>&1 | ForEach-Object {
+            $itemCapturado = $_
+            if ($itemCapturado -is [System.Management.Automation.InformationRecord]) {
+                try { [Console]::Error.WriteLine([string]$itemCapturado) } catch { $null = $_ }
+            }
+            else { $itemCapturado }
+        }
+    }
+    else {
+        Invoke-IcpEngine @icpArgs
+    }
 }
