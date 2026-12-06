@@ -7,6 +7,8 @@ BeforeAll {
     Import-Module $__mod -Force
     InModuleScope AgentTools { Import-AgentToolsTool -Name 'icp' }
     $env:AGENTTOOLS_ICP_LOGDIR = Join-Path $env:TEMP "icp-tests-$([guid]::NewGuid().ToString('N'))"
+    $script:SshAntes = $env:SSH_CONNECTION
+    $env:SSH_CONNECTION = $null
     $script:NoStatusAntes = $env:AGENTTOOLS_ICP_NOSTATUS
     $env:AGENTTOOLS_ICP_NOSTATUS = '1'
 
@@ -27,6 +29,7 @@ AfterAll {
     if ($env:AGENTTOOLS_ICP_LOGDIR -and (Test-Path $env:AGENTTOOLS_ICP_LOGDIR)) {
         Remove-Item $env:AGENTTOOLS_ICP_LOGDIR -Recurse -Force
     }
+    $env:SSH_CONNECTION = $script:SshAntes
     $env:AGENTTOOLS_ICP_NOSTATUS = $script:NoStatusAntes
     Remove-Variable IcpTesteClip -Scope Global -ErrorAction Ignore
 }
@@ -912,6 +915,26 @@ icp -Stdout { Write-Output 'LINHA-STDOUT-PURA' }
             $stdout | Should -Not -Match '--- Resultado'
             $stderr | Should -Match '\[1/1\]'
             $stderr | Should -Match '--- Resultado: OK'
+        }
+
+        It 'mantém a ajuda e a mensagem de uso no stdout de um processo SSH redirecionado' {
+            $env:SSH_CONNECTION = '203.0.113.7 51234 198.51.100.9 22'
+            $filho = Join-Path $dirSt 'filho-ajuda.ps1'
+            @"
+param(`$Mod)
+Import-Module `$Mod -Force
+function global:Set-Clipboard { throw 'Clipboard chamado ao exibir ajuda.' }
+icp -Help
+icp
+"@ | Set-Content -LiteralPath $filho -Encoding utf8
+            $outArq = Join-Path $dirSt 'filho-ajuda-stdout.txt'
+            $errArq = Join-Path $dirSt 'filho-ajuda-stderr.txt'
+            pwsh -NoProfile -NoLogo -NonInteractive -File $filho -Mod $__mod 1> $outArq 2> $errArq
+            $LASTEXITCODE | Should -Be 0
+            $stdout = [IO.File]::ReadAllText($outArq)
+            $stdout | Should -Match 'COMO FUNCIONA'
+            $stdout | Should -Match 'Uso: icp'
+            [IO.File]::ReadAllText($errArq) | Should -BeNullOrEmpty
         }
     }
 

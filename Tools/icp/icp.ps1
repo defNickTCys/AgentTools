@@ -352,7 +352,8 @@
         return
     }
     $outFilePassado = $PSBoundParameters.ContainsKey('OutFile')
-    $modoStdout = -not $outFilePassado -and ($Stdout -or -not [string]::IsNullOrEmpty($env:SSH_CONNECTION))
+    $modoStdout = $PSCmdlet.ParameterSetName -eq 'Exec' -and -not $outFilePassado -and
+        ($Stdout -or -not [string]::IsNullOrEmpty($env:SSH_CONNECTION))
 
     $icpArgs = @{
         ScriptBlock            = $ScriptBlock
