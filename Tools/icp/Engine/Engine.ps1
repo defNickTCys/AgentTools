@@ -90,6 +90,11 @@ function Complete-IcpReportDelivery {
 
     $emitLine = {
         param([string]$Txt, [ConsoleColor]$Color = [ConsoleColor]::Gray, [switch]$NoColorArg)
+        if ($Eng.ModoStdout) {
+            # Em -Stdout a UI do operador vai para o stderr para manter o stdout apenas com o relatório v2.
+            try { [Console]::Error.WriteLine($Txt) } catch { $null = $_ }
+            return
+        }
         if ($InterrompidoCtrlC) {
             try { [Console]::WriteLine($Txt) } catch { $null = $_ }
         }
@@ -142,7 +147,7 @@ function Complete-IcpReportDelivery {
             }
         }
     }
-    elseif ($texto.Length -gt $Eng.MaxClip) {
+    elseif (-not $Eng.ModoStdout -and $texto.Length -gt $Eng.MaxClip) {
         try {
             $dir = Get-IcpLogDirectory
             $null = New-Item -ItemType Directory -Path $dir -Force -ErrorAction Stop
@@ -173,9 +178,21 @@ function Complete-IcpReportDelivery {
     }
 
     $copiou = $false
-    if (-not $Eng.ModoOut -and -not $Eng.SemClip) {
+    if (-not $Eng.ModoOut -and -not $Eng.ModoStdout -and -not $Eng.SemClip) {
         try { Set-Clipboard -Value $clip -ErrorAction Stop; $copiou = $true }
         catch { & $emitLine "icp: não consegui copiar para a área de transferência: $_" ([ConsoleColor]::Yellow) }
+    }
+
+    if ($Eng.ModoStdout) {
+        # Entrega do relatório v2 completo no stdout/pipeline: sem clipboard, sem icp-logs e
+        # sem resumo/reduções por limite do clipboard. Em Ctrl+C o pipeline pode ser descartado
+        # durante o desenrolar, então o relatório sai direto no stdout real.
+        if ($InterrompidoCtrlC) {
+            try { [Console]::Out.WriteLine($texto) } catch { $null = $_ }
+        }
+        else {
+            $texto
+        }
     }
 
     $modoRel = if ($Eng.Explicar) { 'completo/-Explain' } else { 'compacto' }
@@ -193,6 +210,9 @@ function Complete-IcpReportDelivery {
             if ($Eng.SemClip) { & $emitLine (Format-IcpCor '--- Área de transferência: não usada (-NoClipboard).' 'Neutro') -NoColorArg }
             else { & $emitLine (Format-IcpCor "--- Área de transferência: resumo de $($clip.Length) caracteres com o caminho. Anexe o arquivo." 'Ambar') -NoColorArg }
         }
+        elseif ($Eng.ModoStdout) {
+            & $emitLine (Format-IcpCor "--- Relatório v2 completo ($($texto.Length) caracteres) entregue no stdout/pipeline." 'Ambar') -NoColorArg
+        }
         elseif ($Eng.SemClip) { & $emitLine (Format-IcpCor '--- Área de transferência: não usada (-NoClipboard).' 'Neutro') -NoColorArg }
         elseif ($copiou) { & $emitLine (Format-IcpCor "--- Relatório copiado para a área de transferência ($($clip.Length) caracteres)." 'Oliva') -NoColorArg }
         if ($naoExec.Count -gt 0) {
@@ -207,8 +227,10 @@ function Complete-IcpReportDelivery {
         $sep = ('─' * [Math]::Min(60, $Eng.LarguraTela))
         if ($InterrompidoCtrlC) {
             try {
-                [Console]::WriteLine($sep)
-                [Console]::WriteLine("--- Resultado: $resultado ($durTotal · $modoRel)")
+                if ($Eng.ModoStdout) { [Console]::Error.WriteLine($sep) }
+                else { [Console]::WriteLine($sep) }
+                if ($Eng.ModoStdout) { [Console]::Error.WriteLine("--- Resultado: $resultado ($durTotal · $modoRel)") }
+                else { [Console]::WriteLine("--- Resultado: $resultado ($durTotal · $modoRel)") }
             }
             catch { $null = $_ }
         }
@@ -224,6 +246,9 @@ function Complete-IcpReportDelivery {
             & $emitLine "--- Relatório ($($texto.Length) caracteres) gravado em: $arquivo" ([ConsoleColor]::Yellow)
             if ($Eng.SemClip) { & $emitLine '--- Área de transferência: não usada (-NoClipboard).' ([ConsoleColor]::Yellow) }
             else { & $emitLine "--- Área de transferência: resumo de $($clip.Length) caracteres com o caminho. Anexe o arquivo." ([ConsoleColor]::Yellow) }
+        }
+        elseif ($Eng.ModoStdout) {
+            & $emitLine "--- Relatório v2 completo ($($texto.Length) caracteres) entregue no stdout/pipeline." ([ConsoleColor]::Yellow)
         }
         elseif ($Eng.SemClip) { & $emitLine '--- Área de transferência: não usada (-NoClipboard).' -NoColorArg }
         elseif ($copiou) { & $emitLine "--- Relatório copiado para a área de transferência ($($clip.Length) caracteres)." ([ConsoleColor]::Green) }
@@ -699,6 +724,7 @@ function Invoke-IcpEngine {
         [switch]$Full,
         [switch]$Demo,
         [bool]$ModoOutFile = $false,
+        [bool]$ModoStdout = $false,
         $CallerInvocation = $null,
         [string]$ParameterSetName = 'Exec'
     )
@@ -717,7 +743,11 @@ function Invoke-IcpEngine {
 
     $__paramSet = $ParameterSetName
     $__formatosValidos = @('xml', 'json', 'markdown', 'yaml', 'toml')
-    if ($FormatExplicit) {
+    $__modoStdout = $ModoStdout -and -not $ModoOutFile
+    if ($__modoStdout) {
+        $__formato = 'xml'
+    }
+    elseif ($FormatExplicit) {
         $__formato = $Format.ToLowerInvariant()
     }
     elseif (-not [string]::IsNullOrWhiteSpace($env:AGENTTOOLS_ICP_FORMAT) -and
@@ -857,6 +887,7 @@ function Invoke-IcpEngine {
             TemEntradaInterativa = $__temEntradaInterativa
             TimeoutSeg           = $__timeoutSeg
             ModoOut              = $__modoOut
+            ModoStdout           = $__modoStdout
             OutVazio             = $__outVazio
             OutErro              = $__outErro
             OutCaminho           = $__outCaminho
@@ -1103,7 +1134,11 @@ function Invoke-IcpEngine {
                 else {
                     $__msgInt = '[INTERROMPIDO] Execução interrompida pelo operador.'
                 }
-                try { [Console]::WriteLine("$__prefInt$__msgInt$__sufInt") } catch { $null = $_ }
+                try {
+                    if ($__eng.ModoStdout) { [Console]::Error.WriteLine($__msgInt) }
+                    else { [Console]::WriteLine("$__prefInt$__msgInt$__sufInt") }
+                }
+                catch { $null = $_ }
 
                 $__swTotal.Stop()
                 try {
