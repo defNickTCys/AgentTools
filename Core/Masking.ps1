@@ -1,10 +1,10 @@
 ﻿# Timeout padrão para regex de mascaramento (evita ReDoS/travamento em entradas atípicas).
-$script:IcpRegexTimeout = [TimeSpan]::FromMilliseconds(500)
+$script:AgentToolsMaskRegexTimeout = [TimeSpan]::FromMilliseconds(500)
 
 # Segredos ocultados no relatório: regex, substituição. A ordem importa: os
 # formatos específicos vêm antes dos genéricos, e os genéricos pulam valor que já
 # é marcador completo ([segredo ocultado: <tipo>]). Espaços com [ \t] para não atravessar linhas.
-$script:IcpSegredos = @(
+$script:AgentToolsSecretPatterns = @(
     ,@('-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----', '[segredo ocultado: chave-privada]')
     ,@('(?m)(?:^[A-Za-z0-9+/=]+[ \t]*\r?\n)*-----END [A-Z0-9 ]*PRIVATE KEY-----', '[segredo ocultado: chave-privada]')
     ,@('-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?![\s\S]*-----END [A-Z0-9 ]*PRIVATE KEY-----)[\s\S]*', '[segredo ocultado: chave-privada]')
@@ -23,7 +23,7 @@ $script:IcpSegredos = @(
     ,@('(?i)\b(?!(?:[\w.-]*(?:tokens(?:[_-](?:in|out|input|output|read|write|cached?|used|total|count|limit|max|min|per[_-]\w+|rate|cost|budget))?|token[_-](?:count|limit|max|min|total|used|usage|budget|rate|cost|ttl|expir\w*|len|length|size|window|price))|(?:has|is|use|enable|require|allow|with)[_-](?:password|passwd|secret|token|api[_-]?key|access[_-]?key))(?:\\?["''])?[ \t]*[:=])([\w.-]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key)[\w.-]*(?:\\?["''])?[ \t]*[:=][ \t]*)(?!\\?["'']?\[segredo ocultado: [a-z-]+\](?:\\?["''])?(?:[\s,;\}\]\)]|$))(?!\[\s*\])(?![$({\}\]])(?!(?:true|false|null|none|nil)(?:[\s,;"''\}\]\)]|$))(?!\\?["'']\\?["''](?:[\s,;\}\]\)]|$))(\\"(?:[^"\\\r\n]|\\\\\\"|\\\\\\\\|\\[^"\\\r\n])+\\"|"(?:[^"\\\r\n]|\\[^\r\n])+"|''[^''\r\n]+''|(?!\\?["''])(?:\[[^\]\r\n]*\][^\s,;"''\}\]\)]*|[^\s,;"''\}\]\)]+))', '$1[segredo ocultado: atribuicao]', 'atribuicao')
 )
 
-function Test-IcpAtribuicaoValorSegredo {
+function Test-AgentToolsSecretAssignmentValue {
     # Avalia se o valor capturado pela regra 'atribuicao' deve ser mascarado (fail-closed para tokens/chaves reais).
     param(
         [string]$Prefix,
@@ -69,7 +69,7 @@ function Test-IcpAtribuicaoValorSegredo {
     return $true
 }
 
-function Hide-IcpAtribuicaoSensivel {
+function Hide-AgentToolsSensitiveAssignment {
     # Oculta o lado direito de AssignmentStatementAst com alvo sensível antes de entrar em <entrada>.
     param(
         $Ast,
@@ -120,7 +120,7 @@ function Hide-IcpAtribuicaoSensivel {
     return $res
 }
 
-function Invoke-IcpRegexMaskPass {
+function Invoke-AgentToolsRegexMaskPass {
     # Aplica uma regra de regex com MatchEvaluator e timeout, devolvendo contagem exata em uma única passagem.
     param(
         [string]$Text,
@@ -131,44 +131,44 @@ function Invoke-IcpRegexMaskPass {
         [string]$RuleKind = ''
     )
     $rx = [regex]::new($Pattern, [System.Text.RegularExpressions.RegexOptions]::None, $Timeout)
-    $script:IcpMaskLocalHits = 0
-    $script:IcpMaskReplacement = $Replacement
-    $script:IcpMaskRuleKind = $RuleKind
+    $script:AgentToolsMaskLocalHits = 0
+    $script:AgentToolsMaskReplacement = $Replacement
+    $script:AgentToolsMaskRuleKind = $RuleKind
     $eval = [System.Text.RegularExpressions.MatchEvaluator]{
         param($m)
-        if ($script:IcpMaskRuleKind -eq 'atribuicao') {
-            if (-not (Test-IcpAtribuicaoValorSegredo -Prefix $m.Groups[1].Value -RawValue $m.Groups[2].Value)) {
+        if ($script:AgentToolsMaskRuleKind -eq 'atribuicao') {
+            if (-not (Test-AgentToolsSecretAssignmentValue -Prefix $m.Groups[1].Value -RawValue $m.Groups[2].Value)) {
                 return $m.Value
             }
         }
-        $script:IcpMaskLocalHits++
-        return $m.Result($script:IcpMaskReplacement)
+        $script:AgentToolsMaskLocalHits++
+        return $m.Result($script:AgentToolsMaskReplacement)
     }
     $out = $rx.Replace($Text, $eval)
-    $hits = $script:IcpMaskLocalHits
+    $hits = $script:AgentToolsMaskLocalHits
     if ($hits -gt 0 -and $null -ne $Contagem) { $Contagem.Value += $hits }
     return $out
 }
 
-function Hide-IcpSegredo {
+function Hide-AgentToolsSecret {
     # Troca segredos conhecidos por marcador com timeout de regex (fail-closed); soma em $Contagem quantos trocou.
-    # Fail-closed total: sem tabela de regras ($script:IcpSegredos nula/vazia) devolve marcador, nunca o texto original.
+    # Fail-closed total: sem tabela de regras ($script:AgentToolsSecretPatterns nula/vazia) devolve marcador, nunca o texto original.
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
         Justification = 'Só transforma texto; não altera estado do sistema.')]
     param(
         [string]$Text,
         [ref]$Contagem,
-        [TimeSpan]$Timeout = $(if ($script:IcpRegexTimeout) { $script:IcpRegexTimeout } else { [TimeSpan]::FromMilliseconds(500) })
+        [TimeSpan]$Timeout = $(if ($script:AgentToolsMaskRegexTimeout) { $script:AgentToolsMaskRegexTimeout } else { [TimeSpan]::FromMilliseconds(500) })
     )
     if ([string]::IsNullOrEmpty($Text)) { return $Text }
-    if ($null -eq $script:IcpSegredos -or @($script:IcpSegredos).Count -eq 0) {
+    if ($null -eq $script:AgentToolsSecretPatterns -or @($script:AgentToolsSecretPatterns).Count -eq 0) {
         if ($null -ne $Contagem) { $Contagem.Value++ }
         return '[segredo ocultado: mascara-indisponivel]'
     }
-    foreach ($p in $script:IcpSegredos) {
+    foreach ($p in $script:AgentToolsSecretPatterns) {
         $ruleKind = if ($p.Count -ge 3) { [string]$p[2] } else { '' }
         try {
-            $Text = Invoke-IcpRegexMaskPass -Text $Text -Pattern $p[0] -Replacement $p[1] -Timeout $Timeout -Contagem $Contagem -RuleKind $ruleKind
+            $Text = Invoke-AgentToolsRegexMaskPass -Text $Text -Pattern $p[0] -Replacement $p[1] -Timeout $Timeout -Contagem $Contagem -RuleKind $ruleKind
         }
         catch {
             $isTimeout = ($_.Exception -is [System.Text.RegularExpressions.RegexMatchTimeoutException]) -or
@@ -187,7 +187,7 @@ function Hide-IcpSegredo {
                 $sb = [System.Text.StringBuilder]::new($Text.Length)
                 foreach ($ln in $linhas) {
                     try {
-                        $lnMask = Invoke-IcpRegexMaskPass -Text $ln -Pattern $p[0] -Replacement $p[1] -Timeout $Timeout -Contagem $Contagem -RuleKind $ruleKind
+                        $lnMask = Invoke-AgentToolsRegexMaskPass -Text $ln -Pattern $p[0] -Replacement $p[1] -Timeout $Timeout -Contagem $Contagem -RuleKind $ruleKind
                         [void]$sb.Append($lnMask)
                     }
                     catch {

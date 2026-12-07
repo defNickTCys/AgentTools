@@ -94,7 +94,7 @@ Describe 'AgentTools Core' {
             $tDir = Join-Path $script:TmpTools 'collide'
             $null = New-Item -ItemType Directory -Path $tDir -Force
             Set-Content -LiteralPath (Join-Path $tDir 'good.ps1') -Value "`$script:AgentToolsCollideProbe = 'EXECUTOU'`r`nfunction Invoke-CollideSafeTemp { 1 }"
-            Set-Content -LiteralPath (Join-Path $tDir 'bad.ps1') -Value 'function Hide-IcpSegredo { "sequestrado" }'
+            Set-Content -LiteralPath (Join-Path $tDir 'bad.ps1') -Value 'function Hide-AgentToolsSecret { "sequestrado" }'
             @'
 @{
     Name = 'collide'
@@ -112,10 +112,10 @@ Describe 'AgentTools Core' {
                     { Import-AgentToolsTool -Name 'collide' -ToolsRoot $env:AGENTTOOLS_TEST_TOOLSROOT } | Should -Throw '*Colisão de função*'
                     $script:AgentToolsCollideProbe | Should -BeNullOrEmpty
                     Test-AgentToolsToolLoaded -Name 'collide' -ToolsRoot $env:AGENTTOOLS_TEST_TOOLSROOT | Should -BeFalse
-                    # Rollback atômico: good.ps1 não foi promovida e Hide-IcpSegredo original permanece intacta.
+                    # Rollback atômico: good.ps1 não foi promovida e Hide-AgentToolsSecret original permanece intacta.
                     Get-Command Invoke-CollideSafeTemp -ErrorAction Ignore | Should -BeNullOrEmpty
                     $c = 0
-                    (Hide-IcpSegredo -Text ('gh' + 'p_' + ('A' * 24)) -Contagem ([ref]$c)) | Should -Match '\[segredo ocultado: github\]'
+                    (Hide-AgentToolsSecret -Text ('gh' + 'p_' + ('A' * 24)) -Contagem ([ref]$c)) | Should -Match '\[segredo ocultado: github\]'
                 }
             }
             finally { Remove-Item Env:AGENTTOOLS_TEST_TOOLSROOT -ErrorAction Ignore }
@@ -256,47 +256,47 @@ Describe 'AgentTools Core' {
         It 'oculta Authorization Basic curto, valor com [segredo] parcial, colchetes e JSON escapado com idempotência' {
             InModuleScope AgentTools {
                 $c = 0
-                $b1 = Hide-IcpSegredo -Text ('Authorization: Basic ' + ('dXNlcjpzZWNyZXQ=')) -Contagem ([ref]$c)
+                $b1 = Hide-AgentToolsSecret -Text ('Authorization: Basic ' + ('dXNlcjpzZWNyZXQ=')) -Contagem ([ref]$c)
                 $b1 | Should -BeExactly 'Authorization: Basic [segredo ocultado: basic-auth]'
                 $c | Should -Be 1
 
                 $c = 0
-                $bShort = Hide-IcpSegredo -Text 'Authorization: Basic YTpi' -Contagem ([ref]$c)
+                $bShort = Hide-AgentToolsSecret -Text 'Authorization: Basic YTpi' -Contagem ([ref]$c)
                 $bShort | Should -BeExactly 'Authorization: Basic [segredo ocultado: basic-auth]'
                 $c | Should -Be 1
 
                 $c = 0
-                $b2 = Hide-IcpSegredo -Text ('"Proxy-Authorization": "Basic YWJjZGVmZ2g="') -Contagem ([ref]$c)
+                $b2 = Hide-AgentToolsSecret -Text ('"Proxy-Authorization": "Basic YWJjZGVmZ2g="') -Contagem ([ref]$c)
                 $b2 | Should -Match '\[segredo ocultado: basic-auth\]'
 
                 $c = 0
-                $comum = Hide-IcpSegredo -Text 'Basic configuration step completed' -Contagem ([ref]$c)
+                $comum = Hide-AgentToolsSecret -Text 'Basic configuration step completed' -Contagem ([ref]$c)
                 $comum | Should -BeExactly 'Basic configuration step completed'
                 $c | Should -Be 0
 
                 $c = 0
-                $falsoMarc = Hide-IcpSegredo -Text 'password=[segredo]valor-ficticio' -Contagem ([ref]$c)
+                $falsoMarc = Hide-AgentToolsSecret -Text 'password=[segredo]valor-ficticio' -Contagem ([ref]$c)
                 $falsoMarc | Should -BeExactly 'password=[segredo ocultado: atribuicao]'
                 $c | Should -Be 1
 
                 $c = 0
-                $idemp = Hide-IcpSegredo -Text $falsoMarc -Contagem ([ref]$c)
+                $idemp = Hide-AgentToolsSecret -Text $falsoMarc -Contagem ([ref]$c)
                 $idemp | Should -BeExactly 'password=[segredo ocultado: atribuicao]'
                 $c | Should -Be 0
 
                 $c = 0
-                $col = Hide-IcpSegredo -Text 'password=[Sec123] api_key=[abc]999 token=[]' -Contagem ([ref]$c)
+                $col = Hide-AgentToolsSecret -Text 'password=[Sec123] api_key=[abc]999 token=[]' -Contagem ([ref]$c)
                 $col | Should -BeExactly 'password=[segredo ocultado: atribuicao] api_key=[segredo ocultado: atribuicao] token=[]'
                 $c | Should -Be 2
 
                 $c = 0
-                $jEsc = Hide-IcpSegredo -Text '{\"password\":\"seg\\\"ret123\",\"user\":\"joao\",\"empty\":\"\"}' -Contagem ([ref]$c)
+                $jEsc = Hide-AgentToolsSecret -Text '{\"password\":\"seg\\\"ret123\",\"user\":\"joao\",\"empty\":\"\"}' -Contagem ([ref]$c)
                 $jEsc | Should -BeExactly '{\"password\":[segredo ocultado: atribuicao],\"user\":\"joao\",\"empty\":\"\"}'
                 $c | Should -Be 1
             }
         }
 
-        It 'Hide-IcpAtribuicaoSensivel oculta literal em AssignmentStatementAst sensível sem tocar booleanos/nulos/contadores' {
+        It 'Hide-AgentToolsSensitiveAssignment oculta literal em AssignmentStatementAst sensível sem tocar booleanos/nulos/contadores' {
             InModuleScope AgentTools {
                 $t = $null; $e = $null
                 $ast1 = [System.Management.Automation.Language.Parser]::ParseInput('$api_key = "segredo-123"; $token_count = 10; $secret = $null', [ref]$t, [ref]$e)
@@ -305,24 +305,24 @@ Describe 'AgentTools Core' {
                 $st3 = $ast1.EndBlock.Statements[2]
 
                 $c = 0
-                (Hide-IcpAtribuicaoSensivel -Ast $st1 -Text $st1.Extent.Text -Contagem ([ref]$c)) | Should -BeExactly '$api_key = [segredo ocultado: atribuicao]'
+                (Hide-AgentToolsSensitiveAssignment -Ast $st1 -Text $st1.Extent.Text -Contagem ([ref]$c)) | Should -BeExactly '$api_key = [segredo ocultado: atribuicao]'
                 $c | Should -Be 1
 
                 $c = 0
-                (Hide-IcpAtribuicaoSensivel -Ast $st2 -Text $st2.Extent.Text -Contagem ([ref]$c)) | Should -BeExactly '$token_count = 10'
+                (Hide-AgentToolsSensitiveAssignment -Ast $st2 -Text $st2.Extent.Text -Contagem ([ref]$c)) | Should -BeExactly '$token_count = 10'
                 $c | Should -Be 0
 
                 $c = 0
-                (Hide-IcpAtribuicaoSensivel -Ast $st3 -Text $st3.Extent.Text -Contagem ([ref]$c)) | Should -BeExactly '$secret = $null'
+                (Hide-AgentToolsSensitiveAssignment -Ast $st3 -Text $st3.Extent.Text -Contagem ([ref]$c)) | Should -BeExactly '$secret = $null'
                 $c | Should -Be 0
             }
         }
 
-        It 'Hide-IcpSegredo falha fechado em timeout regex sem vazar trecho original' {
+        It 'Hide-AgentToolsSecret falha fechado em timeout regex sem vazar trecho original' {
             InModuleScope AgentTools {
                 $c = 0
                 $tinyTimeout = [TimeSpan]::FromTicks(1)
-                $res = Hide-IcpSegredo -Text (('x' * 5000) + ' password=' + ('v' * 2000)) -Contagem ([ref]$c) -Timeout $tinyTimeout
+                $res = Hide-AgentToolsSecret -Text (('x' * 5000) + ' password=' + ('v' * 2000)) -Contagem ([ref]$c) -Timeout $tinyTimeout
                 $res | Should -BeExactly '[segredo ocultado: timeout-mascara]'
                 $res | Should -Not -Match 'vvvv'
                 $c | Should -BeGreaterThan 0
@@ -341,7 +341,7 @@ Describe 'AgentTools Core' {
                         'TOKEN: definido'
                     )) {
                     $c = 0
-                    $out = Hide-IcpSegredo -Text $seguro -Contagem ([ref]$c)
+                    $out = Hide-AgentToolsSecret -Text $seguro -Contagem ([ref]$c)
                     $out | Should -BeExactly $seguro
                     $c | Should -Be 0
                 }
@@ -352,7 +352,7 @@ Describe 'AgentTools Core' {
                 $realJson = '{"client_' + 'secret": "' + ('w' * 12) + '"}'
                 foreach ($real in @($pin1, $pin2, $realKey, $realJson)) {
                     $c = 0
-                    $out = Hide-IcpSegredo -Text $real -Contagem ([ref]$c)
+                    $out = Hide-AgentToolsSecret -Text $real -Contagem ([ref]$c)
                     $out | Should -Match '\[segredo ocultado: atribuicao\]'
                     $out.Contains($real) | Should -BeFalse
                     $c | Should -Be 1
@@ -493,41 +493,41 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
             @($psd.AliasesToExport | Sort-Object) | Should -BeExactly @($aliasUniao | Sort-Object)
         }
 
-        It 'Hide-IcpSegredo falha fechado com tabela de regras nula ou vazia e default de Timeout tolera variável nula' {
+        It 'Hide-AgentToolsSecret falha fechado com tabela de regras nula ou vazia e default de Timeout tolera variável nula' {
             InModuleScope AgentTools {
-                $tabelaAntes = $script:IcpSegredos
-                $timeoutAntes = $script:IcpRegexTimeout
+                $tabelaAntes = $script:AgentToolsSecretPatterns
+                $timeoutAntes = $script:AgentToolsMaskRegexTimeout
                 try {
-                    $script:IcpSegredos = $null
-                    $script:IcpRegexTimeout = $null
+                    $script:AgentToolsSecretPatterns = $null
+                    $script:AgentToolsMaskRegexTimeout = $null
                     $c = 0
-                    $res1 = Hide-IcpSegredo -Text ('gh' + 'p_' + ('A' * 30)) -Contagem ([ref]$c)
+                    $res1 = Hide-AgentToolsSecret -Text ('gh' + 'p_' + ('A' * 30)) -Contagem ([ref]$c)
                     $res1 | Should -BeExactly '[segredo ocultado: mascara-indisponivel]'
                     $c | Should -Be 1
 
-                    $script:IcpSegredos = @()
+                    $script:AgentToolsSecretPatterns = @()
                     $c = 0
-                    $res2 = Hide-IcpSegredo -Text 'password=segredo-real' -Contagem ([ref]$c)
+                    $res2 = Hide-AgentToolsSecret -Text 'password=segredo-real' -Contagem ([ref]$c)
                     $res2 | Should -BeExactly '[segredo ocultado: mascara-indisponivel]'
                     $c | Should -Be 1
                 }
                 finally {
-                    $script:IcpSegredos = $tabelaAntes
-                    $script:IcpRegexTimeout = $timeoutAntes
+                    $script:AgentToolsSecretPatterns = $tabelaAntes
+                    $script:AgentToolsMaskRegexTimeout = $timeoutAntes
                 }
                 # Estado restaurado: mascaramento volta a funcionar (default de Timeout sem quebrar).
                 $c = 0
-                (Hide-IcpSegredo -Text ('gh' + 'p_' + ('A' * 24)) -Contagem ([ref]$c)) | Should -Match '\[segredo ocultado: github\]'
+                (Hide-AgentToolsSecret -Text ('gh' + 'p_' + ('A' * 24)) -Contagem ([ref]$c)) | Should -Match '\[segredo ocultado: github\]'
                 $c | Should -Be 1
             }
         }
 
-        It 'Format-AiUsageSafeText falha fechado sem Hide-IcpSegredo disponível, devolvendo marcador' {
+        It 'Format-AiUsageSafeText falha fechado sem Hide-AgentToolsSecret disponível, devolvendo marcador' {
             InModuleScope AgentTools {
                 Import-AgentToolsTool -Name 'ai-usage'
                 try {
                     [void]$script:AgentToolsCoreModules.Remove('Masking')
-                    Remove-Item Function:\Hide-IcpSegredo -ErrorAction Stop
+                    Remove-Item Function:\Hide-AgentToolsSecret -ErrorAction Stop
                     $res = Format-AiUsageSafeText -Text ('gh' + 'p_' + ('A' * 30))
                     $res | Should -BeExactly '[segredo ocultado: mascara-indisponivel]'
                     $res.Contains('A' * 10) | Should -BeFalse
@@ -540,14 +540,14 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
             }
         }
 
-        It 'Format-AiUsageSafeText ignora função e alias globais homônimos de Hide-IcpSegredo' {
+        It 'Format-AiUsageSafeText ignora função e alias globais homônimos de Hide-AgentToolsSecret' {
             function global:Invoke-MascaraFalsa { param($Text, $Contagem) $null = $Contagem; $Text }
-            function global:Hide-IcpSegredo { param($Text, $Contagem) $null = $Contagem; $Text }
+            function global:Hide-AgentToolsSecret { param($Text, $Contagem) $null = $Contagem; $Text }
             try {
                 InModuleScope AgentTools {
                     Import-AgentToolsTool -Name 'ai-usage'
                     $token = 'gh' + 'p_' + ('A' * 30)
-                    Set-Alias -Name Hide-IcpSegredo -Value Invoke-MascaraFalsa -Scope Global
+                    Set-Alias -Name Hide-AgentToolsSecret -Value Invoke-MascaraFalsa -Scope Global
                     Format-AiUsageSafeText -Text $token | Should -BeExactly '[segredo ocultado: github]'
                     try {
                         [void]$script:AgentToolsCoreModules.Remove('Masking')
@@ -558,7 +558,7 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
                     }
                     # Masking marcado como carregado, mas sem a função interna: a global não vale.
                     try {
-                        Remove-Item Function:\Hide-IcpSegredo -ErrorAction Stop
+                        Remove-Item Function:\Hide-AgentToolsSecret -ErrorAction Stop
                         Format-AiUsageSafeText -Text $token | Should -BeExactly '[segredo ocultado: mascara-indisponivel]'
                     }
                     finally {
@@ -568,7 +568,7 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
                 }
             }
             finally {
-                Remove-Item Alias:\Hide-IcpSegredo, Function:\Hide-IcpSegredo, Function:\Invoke-MascaraFalsa -ErrorAction Ignore
+                Remove-Item Alias:\Hide-AgentToolsSecret, Function:\Hide-AgentToolsSecret, Function:\Invoke-MascaraFalsa -ErrorAction Ignore
             }
         }
 
@@ -611,14 +611,335 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
                 $tokenFalso = 'gh' + 's_' + $corpo
                 $tokenFalso.Length | Should -BeGreaterOrEqual 500
                 $c = 0
-                $res = Hide-IcpSegredo -Text $tokenFalso -Contagem ([ref]$c)
+                $res = Hide-AgentToolsSecret -Text $tokenFalso -Contagem ([ref]$c)
                 $res | Should -BeExactly '[segredo ocultado: github]'
                 $res.Contains($tokenFalso) | Should -BeFalse
                 $c | Should -Be 1
                 # Colado a um prefixo com caractere de palavra também é mascarado:
-                Hide-IcpSegredo -Text ('installation_' + $tokenFalso) -Contagem ([ref]$c) |
+                Hide-AgentToolsSecret -Text ('installation_' + $tokenFalso) -Contagem ([ref]$c) |
                     Should -BeExactly 'installation_[segredo ocultado: github]'
             }
+        }
+    }
+
+    Context '5. Core/Theme e Core/Terminal (env vars neutras com fallback retrocompatível)' {
+        BeforeAll {
+            # Carregamento preguiçoso: Theme e Terminal só entram quando uma ferramenta os exige.
+            InModuleScope AgentTools {
+                Import-AgentToolsCoreModule -Name 'Theme'
+                Import-AgentToolsCoreModule -Name 'Terminal'
+            }
+        }
+
+        It 'Get-AgentToolsTheme usa AGENTTOOLS_THEME com precedência sobre o fallback AGENTTOOLS_ICP_THEME' {
+            $thAntes = $env:AGENTTOOLS_THEME
+            $icpThAntes = $env:AGENTTOOLS_ICP_THEME
+            $coAntes = $env:AGENTTOOLS_COLORS
+            $icpCoAntes = $env:AGENTTOOLS_ICP_COLORS
+            $ncAntes = $env:NO_COLOR
+            try {
+                $env:NO_COLOR = $null
+                $env:AGENTTOOLS_COLORS = $null
+                $env:AGENTTOOLS_ICP_COLORS = $null
+                InModuleScope AgentTools {
+                    # Sem nenhuma das duas: padrão gruvbox.
+                    $env:AGENTTOOLS_THEME = $null
+                    $env:AGENTTOOLS_ICP_THEME = $null
+                    (Get-AgentToolsTheme).Oliva | Should -BeExactly "`e[92m"
+
+                    # Só o fallback retrocompatível preenchido: ainda respeitado.
+                    $env:AGENTTOOLS_ICP_THEME = 'terminal'
+                    (Get-AgentToolsTheme).Petroleo | Should -BeExactly "`e[36m"
+
+                    # Neutra preenchida vence o fallback.
+                    $env:AGENTTOOLS_THEME = 'gruvbox-puro'
+                    (Get-AgentToolsTheme).Oliva | Should -BeExactly "`e[38;2;184;187;38m"
+                }
+            }
+            finally {
+                $env:AGENTTOOLS_THEME = $thAntes
+                $env:AGENTTOOLS_ICP_THEME = $icpThAntes
+                $env:AGENTTOOLS_COLORS = $coAntes
+                $env:AGENTTOOLS_ICP_COLORS = $icpCoAntes
+                $env:NO_COLOR = $ncAntes
+            }
+        }
+
+        It 'Get-AgentToolsTheme usa AGENTTOOLS_COLORS com precedência sobre o fallback AGENTTOOLS_ICP_COLORS' {
+            $thAntes = $env:AGENTTOOLS_THEME
+            $icpThAntes = $env:AGENTTOOLS_ICP_THEME
+            $coAntes = $env:AGENTTOOLS_COLORS
+            $icpCoAntes = $env:AGENTTOOLS_ICP_COLORS
+            $ncAntes = $env:NO_COLOR
+            try {
+                $env:NO_COLOR = $null
+                $env:AGENTTOOLS_THEME = $null
+                $env:AGENTTOOLS_ICP_THEME = $null
+                InModuleScope AgentTools {
+                    # Só o fallback retrocompatível preenchido: ainda respeitado.
+                    $env:AGENTTOOLS_ICP_COLORS = 'ok=#00ff00'
+                    $env:AGENTTOOLS_COLORS = $null
+                    (Get-AgentToolsTheme).Oliva | Should -BeExactly "`e[38;2;0;255;0m"
+
+                    # Neutra preenchida vence o fallback.
+                    $env:AGENTTOOLS_COLORS = 'ok=red'
+                    (Get-AgentToolsTheme).Oliva | Should -BeExactly "`e[31m"
+                }
+            }
+            finally {
+                $env:AGENTTOOLS_THEME = $thAntes
+                $env:AGENTTOOLS_ICP_THEME = $icpThAntes
+                $env:AGENTTOOLS_COLORS = $coAntes
+                $env:AGENTTOOLS_ICP_COLORS = $icpCoAntes
+                $env:NO_COLOR = $ncAntes
+            }
+        }
+
+        It 'Test-AgentToolsInteractive respeita AGENTTOOLS_NOSTATUS e o fallback AGENTTOOLS_ICP_NOSTATUS' {
+            $nsAntes = $env:AGENTTOOLS_NOSTATUS
+            $icpNsAntes = $env:AGENTTOOLS_ICP_NOSTATUS
+            try {
+                InModuleScope AgentTools {
+                    Mock Test-AgentToolsConsoleInteractive { return $true }
+
+                    # Sem NOSTATUS em sessão interativa: retorna $true.
+                    $env:AGENTTOOLS_NOSTATUS = $null
+                    $env:AGENTTOOLS_ICP_NOSTATUS = $null
+                    Test-AgentToolsInteractive | Should -BeTrue
+                    Should -Invoke Test-AgentToolsConsoleInteractive -Times 1 -Exactly
+
+                    # Neutra preenchida desativa a sessão antes de consultar o console.
+                    $env:AGENTTOOLS_NOSTATUS = '1'
+                    $env:AGENTTOOLS_ICP_NOSTATUS = $null
+                    Test-AgentToolsInteractive | Should -BeFalse
+                    Should -Invoke Test-AgentToolsConsoleInteractive -Times 1 -Exactly
+
+                    # Fallback retrocompatível preenchido também desativa antes de consultar o console.
+                    $env:AGENTTOOLS_NOSTATUS = $null
+                    $env:AGENTTOOLS_ICP_NOSTATUS = '1'
+                    Test-AgentToolsInteractive | Should -BeFalse
+                    Should -Invoke Test-AgentToolsConsoleInteractive -Times 1 -Exactly
+                }
+            }
+            finally {
+                $env:AGENTTOOLS_NOSTATUS = $nsAntes
+                $env:AGENTTOOLS_ICP_NOSTATUS = $icpNsAntes
+            }
+        }
+    }
+
+    Context '6. Fronteira arquitetural via AST (Core/ × Tools/)' {
+        BeforeAll {
+            $script:RaizRaiz = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+            # Nomes de ferramentas descobertos de Tools/, com variantes normalizadas.
+            $script:Ferramentas = @(Get-ChildItem -LiteralPath (Join-Path $script:RaizRaiz 'Tools') -Directory | ForEach-Object {
+                    $nome = $_.Name
+                    $variantes = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+                    foreach ($v in @($nome, ($nome -replace '-', ''), ($nome -replace '-', '_'), ($nome -replace '-', ' '))) {
+                        if ($v) { [void]$variantes.Add([string]$v) }
+                    }
+                    [pscustomobject]@{ Nome = $nome; Variantes = @($variantes) }
+                })
+            # Funções internas e superfície completa (incluindo exportadas e aliases) de cada ferramenta.
+            $script:InternasPorFerramenta = @{}
+            $script:TodasFuncoesFerramentas = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+            foreach ($ferramenta in $script:Ferramentas) {
+                $psd = Join-Path $script:RaizRaiz 'Tools' $ferramenta.Nome 'tool.psd1'
+                $exportadas = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+                if (Test-Path -LiteralPath $psd -PathType Leaf) {
+                    $manifesto = Import-PowerShellDataFile -LiteralPath $psd
+                    foreach ($exp in @($manifesto.ExportedFunctions)) {
+                        if ($exp) {
+                            [void]$exportadas.Add([string]$exp)
+                            [void]$script:TodasFuncoesFerramentas.Add([string]$exp)
+                        }
+                    }
+                    if ($manifesto.Aliases) {
+                        foreach ($al in @($manifesto.Aliases.Keys)) {
+                            if ($al) {
+                                [void]$exportadas.Add([string]$al)
+                                [void]$script:TodasFuncoesFerramentas.Add([string]$al)
+                            }
+                        }
+                    }
+                }
+                $internas = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+                foreach ($arq in (Get-ChildItem -LiteralPath (Join-Path $script:RaizRaiz 'Tools' $ferramenta.Nome) -Recurse -File -Filter '*.ps1')) {
+                    $tokens = $null; $erros = $null
+                    $ast = [System.Management.Automation.Language.Parser]::ParseFile($arq.FullName, [ref]$tokens, [ref]$erros)
+                    foreach ($fd in $ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
+                        [void]$script:TodasFuncoesFerramentas.Add($fd.Name)
+                        if (-not $exportadas.Contains($fd.Name)) { [void]$internas.Add($fd.Name) }
+                    }
+                }
+                $script:InternasPorFerramenta[$ferramenta.Nome] = $internas
+            }
+            $script:CoreArquivos = @(Get-ChildItem -LiteralPath (Join-Path $script:RaizRaiz 'Core') -Recurse -File -Filter '*.ps1')
+            $script:FallbacksPermitidos = @('env:agenttools_icp_theme', 'env:agenttools_icp_colors', 'env:agenttools_icp_nostatus')
+            $script:InvocadoresConsulta = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+            foreach ($inv in @('Get-Command', 'gcm', 'Get-Item', 'gi')) {
+                [void]$script:InvocadoresConsulta.Add($inv)
+            }
+            $script:InvocadoresExpressao = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+            foreach ($inv in @('Invoke-Expression', 'iex')) {
+                [void]$script:InvocadoresExpressao.Add($inv)
+            }
+            $script:NormalizarNomeComando = {
+                param([string]$Valor)
+                if ([string]::IsNullOrWhiteSpace($Valor)) { return '' }
+                $limpo = $Valor.Trim() -replace '(?i)^function:[\\/]*', ''
+                if ($limpo -match '^[^\\/]+\\(.+)$') { $limpo = $Matches[1] }
+                return $limpo
+            }
+            $script:BuscarViolacaoInvocacao = {
+                param($Ast, $Proibidos)
+                foreach ($cmd in $Ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+                    $nomeBruto = $cmd.GetCommandName()
+                    $nomeNorm = & $script:NormalizarNomeComando $nomeBruto
+                    if ($nomeBruto -and ($Proibidos.Contains($nomeBruto) -or ($nomeNorm -and $Proibidos.Contains($nomeNorm)))) {
+                        return "comando '$nomeBruto'"
+                    }
+                    # Com & ou ., apenas o 1º elemento (alvo invocado) pode ser comando; argumentos subsequentes são dados.
+                    if ($cmd.InvocationOperator -in @([System.Management.Automation.Language.TokenKind]::Ampersand, [System.Management.Automation.Language.TokenKind]::Dot)) {
+                        if ($cmd.CommandElements.Count -gt 0) {
+                            foreach ($str in $cmd.CommandElements[0].FindAll({ param($a) $a -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true)) {
+                                $alvo = & $script:NormalizarNomeComando $str.Value
+                                if ($alvo -and $Proibidos.Contains($alvo)) {
+                                    return "invocação dinâmica '$($str.Value)'"
+                                }
+                            }
+                        }
+                    }
+                    # Consultas dinâmicas (Get-Command / Get-Item) sobre nomes ou caminhos function:.
+                    if ($nomeNorm -and $script:InvocadoresConsulta.Contains($nomeNorm)) {
+                        foreach ($el in $cmd.CommandElements) {
+                            foreach ($str in $el.FindAll({ param($a) $a -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true)) {
+                                $alvo = & $script:NormalizarNomeComando $str.Value
+                                if ($alvo -and $Proibidos.Contains($alvo)) {
+                                    return "consulta dinâmica '$($str.Value)'"
+                                }
+                            }
+                        }
+                    }
+                    # Invoke-Expression / iex: analisa o texto literal como AST PowerShell para detectar comandos embutidos.
+                    if ($nomeNorm -and $script:InvocadoresExpressao.Contains($nomeNorm)) {
+                        for ($idx = 1; $idx -lt $cmd.CommandElements.Count; $idx++) {
+                            foreach ($str in $cmd.CommandElements[$idx].FindAll({ param($a) $a -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true)) {
+                                if ([string]::IsNullOrWhiteSpace($str.Value)) { continue }
+                                $subTokens = $null; $subErros = $null
+                                $subAst = [System.Management.Automation.Language.Parser]::ParseInput($str.Value, [ref]$subTokens, [ref]$subErros)
+                                $subViol = & $script:BuscarViolacaoInvocacao $subAst $Proibidos
+                                if ($subViol) {
+                                    return "expressão dinâmica ($subViol)"
+                                }
+                            }
+                        }
+                    }
+                }
+                foreach ($var in $Ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.VariableExpressionAst] }, $true)) {
+                    if ($var.VariablePath.DriveName -ieq 'function') {
+                        $alvo = & $script:NormalizarNomeComando ([string]$var.VariablePath.UserPath)
+                        if ($alvo -and $Proibidos.Contains($alvo)) {
+                            return "referência ao drive function: '$($var.VariablePath.UserPath)'"
+                        }
+                    }
+                }
+                return $null
+            }
+        }
+
+        It 'Core/ não define funções com nome de ferramenta específica' {
+            foreach ($arq in $script:CoreArquivos) {
+                $tokens = $null; $erros = $null
+                $ast = [System.Management.Automation.Language.Parser]::ParseFile($arq.FullName, [ref]$tokens, [ref]$erros)
+                foreach ($fd in $ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
+                    foreach ($ferramenta in $script:Ferramentas) {
+                        foreach ($v in $ferramenta.Variantes) {
+                            if ($fd.Name -like "*$v*") {
+                                throw "Core/$($arq.Name): função '$($fd.Name)' contém nome de ferramenta '$v'."
+                            }
+                        }
+                    }
+                }
+            }
+            $true | Should -BeTrue
+        }
+
+        It 'Core/ não usa variáveis com nome de ferramenta (exceto fallbacks retrocompatíveis na allowlist)' {
+            foreach ($arq in $script:CoreArquivos) {
+                $tokens = $null; $erros = $null
+                $ast = [System.Management.Automation.Language.Parser]::ParseFile($arq.FullName, [ref]$tokens, [ref]$erros)
+                foreach ($var in $ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.VariableExpressionAst] }, $true)) {
+                    $caminho = [string]$var.VariablePath.UserPath
+                    if ($script:FallbacksPermitidos.Contains($caminho.ToLowerInvariant())) { continue }
+                    foreach ($ferramenta in $script:Ferramentas) {
+                        foreach ($v in $ferramenta.Variantes) {
+                            if ($caminho -like "*$v*") {
+                                throw "Core/$($arq.Name): variável '$caminho' contém nome de ferramenta '$v'."
+                            }
+                        }
+                    }
+                }
+            }
+            $true | Should -BeTrue
+        }
+
+        It 'Core/ não invoca funções ou aliases de ferramentas (direto, dinâmico ou via drive function:)' {
+            foreach ($arq in $script:CoreArquivos) {
+                $tokens = $null; $erros = $null
+                $ast = [System.Management.Automation.Language.Parser]::ParseFile($arq.FullName, [ref]$tokens, [ref]$erros)
+                $violacao = & $script:BuscarViolacaoInvocacao $ast $script:TodasFuncoesFerramentas
+                if ($violacao) {
+                    throw "Core/$($arq.Name): $violacao referencia ferramenta específica."
+                }
+            }
+            $true | Should -BeTrue
+        }
+
+        It 'Core/ não referencia tipos de ferramentas (IcpStatusBar e variantes de nomes)' {
+            foreach ($arq in $script:CoreArquivos) {
+                $tokens = $null; $erros = $null
+                $ast = [System.Management.Automation.Language.Parser]::ParseFile($arq.FullName, [ref]$tokens, [ref]$erros)
+                foreach ($tipo in $ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.TypeExpressionAst] }, $true)) {
+                    $nomeTipo = [string]$tipo.TypeName.Name
+                    if ($nomeTipo -like '*IcpStatusBar*') {
+                        throw "Core/$($arq.Name): tipo '$nomeTipo' referencia IcpStatusBar."
+                    }
+                    foreach ($ferramenta in $script:Ferramentas) {
+                        foreach ($v in $ferramenta.Variantes) {
+                            if ($nomeTipo -like "*$v*") {
+                                throw "Core/$($arq.Name): tipo '$nomeTipo' contém nome de ferramenta '$v'."
+                            }
+                        }
+                    }
+                }
+                # Strings de tipos C# (declarações embutidas) não podem referenciar tipos de ferramentas.
+                $texto = [System.IO.File]::ReadAllText($arq.FullName)
+                if ($texto -match 'IcpStatusBar') {
+                    throw "Core/$($arq.Name): texto contém referência a IcpStatusBar."
+                }
+            }
+            $true | Should -BeTrue
+        }
+
+        It 'nenhuma ferramenta em Tools/ invoca funções internas de outra ferramenta' {
+            foreach ($origem in $script:Ferramentas) {
+                $arquivos = @(Get-ChildItem -LiteralPath (Join-Path $script:RaizRaiz 'Tools' $origem.Nome) -Recurse -File -Filter '*.ps1')
+                foreach ($arq in $arquivos) {
+                    $tokens = $null; $erros = $null
+                    $ast = [System.Management.Automation.Language.Parser]::ParseFile($arq.FullName, [ref]$tokens, [ref]$erros)
+                    foreach ($alvo in $script:Ferramentas) {
+                        if ($alvo.Nome -eq $origem.Nome) { continue }
+                        $internas = $script:InternasPorFerramenta[$alvo.Nome]
+                        if ($internas.Count -eq 0) { continue }
+                        $violacao = & $script:BuscarViolacaoInvocacao $ast $internas
+                        if ($violacao) {
+                            throw "Tools/$($origem.Nome) ($($arq.Name)): $violacao referencia função interna de Tools/$($alvo.Nome)."
+                        }
+                    }
+                }
+            }
+            $true | Should -BeTrue
         }
     }
 }

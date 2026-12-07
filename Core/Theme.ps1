@@ -1,4 +1,4 @@
-﻿function ConvertTo-IcpCorAnsi {
+﻿function ConvertTo-AgentToolsAnsiColor {
     # Converte cor (#RRGGBB ou nome ANSI) para escape SGR; devolve $null se inválida.
     param([string]$Valor)
     if ([string]::IsNullOrWhiteSpace($Valor)) { return $null }
@@ -22,7 +22,7 @@
     return $null
 }
 
-function Get-IcpTema {
+function Get-AgentToolsTheme {
     # Retorna paleta ativa (gruvbox com OK/Falha herdados do terminal, terminal ANSI, ou gruvbox-puro) + overrides; respeita NO_COLOR.
     if (-not [string]::IsNullOrEmpty($env:NO_COLOR)) {
         return @{
@@ -31,7 +31,11 @@ function Get-IcpTema {
             Negrito = ''; Reset = ''
         }
     }
-    $nome = if ($env:AGENTTOOLS_ICP_THEME) { $env:AGENTTOOLS_ICP_THEME.Trim().ToLowerInvariant() } else { 'gruvbox' }
+    # Tema: variável neutra com precedência, fallback retrocompatível AGENTTOOLS_ICP_THEME.
+    $temaNome = if (-not [string]::IsNullOrWhiteSpace($env:AGENTTOOLS_THEME)) { $env:AGENTTOOLS_THEME }
+        elseif (-not [string]::IsNullOrWhiteSpace($env:AGENTTOOLS_ICP_THEME)) { $env:AGENTTOOLS_ICP_THEME }
+        else { 'gruvbox' }
+    $nome = $temaNome.Trim().ToLowerInvariant()
     $tema = switch ($nome) {
         { $_ -in 'terminal', 'ansi', 'inherit', 'herdar' } {
             @{
@@ -79,7 +83,11 @@ function Get-IcpTema {
             }
         }
     }
-    if (-not [string]::IsNullOrWhiteSpace($env:AGENTTOOLS_ICP_COLORS)) {
+    # Cores: variável neutra com precedência, fallback retrocompatível AGENTTOOLS_ICP_COLORS.
+    $cores = if (-not [string]::IsNullOrWhiteSpace($env:AGENTTOOLS_COLORS)) { $env:AGENTTOOLS_COLORS }
+        elseif (-not [string]::IsNullOrWhiteSpace($env:AGENTTOOLS_ICP_COLORS)) { $env:AGENTTOOLS_ICP_COLORS }
+        else { $null }
+    if (-not [string]::IsNullOrWhiteSpace($cores)) {
         $aliases = @{
             borda = 'Petroleo'; petroleo = 'Petroleo'
             destaque = 'PetroleoClaro'; petroleoclaro = 'PetroleoClaro'
@@ -91,28 +99,22 @@ function Get-IcpTema {
             alerta = 'Laranja'; laranja = 'Laranja'
             erro = 'Terracota'; falha = 'Terracota'; vermelho = 'Terracota'; terracota = 'Terracota'
         }
-        foreach ($par in ($env:AGENTTOOLS_ICP_COLORS -split '[;,]')) {
+        foreach ($par in ($cores -split '[;,]')) {
             if ($par -notmatch '^\s*([^=]+?)\s*=\s*(.+?)\s*$') { continue }
             $chave = $aliases[$Matches[1].Trim().ToLowerInvariant()]
             if (-not $chave) { continue }
-            $ansi = ConvertTo-IcpCorAnsi -Valor $Matches[2]
+            $ansi = ConvertTo-AgentToolsAnsiColor -Valor $Matches[2]
             if ($null -ne $ansi) { $tema[$chave] = $ansi }
         }
     }
     return $tema
 }
 
-function Get-IcpStatusBarPalette {
-    # Extrai as 7 cores ordenadas para AgentTools.IcpStatusBar a partir do tema ativo.
-    $t = Get-IcpTema
-    return [string[]]@($t.Petroleo, $t.PetroleoClaro, $t.Pedra, $t.Creme, $t.Ambar, $t.Laranja, $t.Terracota)
-}
-
-function Format-IcpCor {
+function Format-AgentToolsColor {
     # Aplica cor Gruvbox Dark ao texto; devolve texto puro quando NO_COLOR está ativo.
     param([string]$Texto, [string]$Cor = 'Creme', [switch]$Negrito)
     if ([string]::IsNullOrEmpty($Texto)) { return '' }
-    $t = Get-IcpTema
+    $t = Get-AgentToolsTheme
     $c = $t[$Cor]
     if ([string]::IsNullOrEmpty($c)) {
         if ($Negrito -and $t.Negrito) { return "$($t.Negrito)$Texto$($t.Reset)" }

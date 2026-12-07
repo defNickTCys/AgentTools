@@ -6,7 +6,7 @@
     return ($Text -replace '\x1b\[[0-9;?]*[a-zA-Z]', '' -replace '\x1b\][^\x07\x1b]*(\x07|\x1b\\)', '')
 }
 
-function Format-IcpLinhaLimpa {
+function Format-AgentToolsCleanLine {
     # Remove ANSI (ou preserva apenas SGR com -PreservarAnsi) e resolve '\r' isolado mantendo o último quadro visível.
     param([string]$Text, [switch]$PreservarAnsi)
     if ([string]::IsNullOrEmpty($Text)) { return '' }
@@ -31,7 +31,7 @@ function Format-IcpLinhaLimpa {
     return $limpo
 }
 
-function Format-IcpDuracao {
+function Format-AgentToolsDuration {
     # Formata duração em ms para exibição humana na tela (ex.: 42 ms, 2.3s, 1m05s).
     param([int]$Ms)
     if ($Ms -lt 1000) { return "$Ms ms" }
@@ -44,10 +44,9 @@ function Format-IcpDuracao {
     return "${mins}m$($rem.ToString('00'))s"
 }
 
-function Test-IcpInterativo {
-    # True somente em ConsoleHost interativo sem redirecionamento ou -NonInteractive.
+function Test-AgentToolsConsoleInteractive {
+    # Verifica se o host atual é um ConsoleHost interativo sem redirecionamento ou -NonInteractive.
     param([switch]$RequireInput)
-    if ($env:AGENTTOOLS_ICP_NOSTATUS) { return $false }
     if ($Host.Name -ne 'ConsoleHost') { return $false }
     try {
         foreach ($a in [Environment]::GetCommandLineArgs()) {
@@ -63,7 +62,15 @@ function Test-IcpInterativo {
     catch { return $false }
 }
 
-function Clear-IcpLinhasTela {
+function Test-AgentToolsInteractive {
+    # True somente em ConsoleHost interativo sem redirecionamento ou -NonInteractive.
+    param([switch]$RequireInput)
+    # NOSTATUS: variável neutra com precedência; mantém fallback retrocompatível AGENTTOOLS_ICP_NOSTATUS.
+    if ($env:AGENTTOOLS_NOSTATUS -or $env:AGENTTOOLS_ICP_NOSTATUS) { return $false }
+    return (Test-AgentToolsConsoleInteractive -RequireInput:$RequireInput)
+}
+
+function Clear-AgentToolsConsoleLine {
     # Sobe o cursor e limpa linhas já impressas de forma sincronizada (DEC 2026).
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
         Justification = 'Limpa apenas linhas visuais no console antes de redesenhar a saída.')]

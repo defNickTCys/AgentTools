@@ -316,10 +316,10 @@ function Show-IcpInicioCartao {
     $logsCount = Get-IcpLogCount
     $w = if ($WindowWidth -lt 40) { 120 } else { $WindowWidth }
     $linhas = @(
-        "$(Format-IcpCor '╭─' 'Petroleo') $(Format-IcpCor "AgentTools · icp v$ver" 'Ambar' -Negrito) $(Format-IcpCor '· compositor interativo' 'Neutro')"
-        "$(Format-IcpCor '│ ' 'Pedra')$(Format-IcpCor 'pasta:' 'Neutro') $(Format-IcpCor $dir 'Creme')$(if ($git) { "  $(Format-IcpCor "git: $git" 'PetroleoClaro')" })  $(Format-IcpCor "logs: $logsCount" 'Pedra')"
-        "$(Format-IcpCor '│ ' 'Pedra')$(Format-IcpCor 'comandos:' 'Neutro') $(Format-IcpCor ':list' 'PetroleoClaro') $(Format-IcpCor '·' 'Pedra') $(Format-IcpCor ':del [N]' 'PetroleoClaro') $(Format-IcpCor '·' 'Pedra') $(Format-IcpCor ':edit N txt' 'PetroleoClaro') $(Format-IcpCor '·' 'Pedra') $(Format-IcpCor ':clear' 'PetroleoClaro') $(Format-IcpCor '·' 'Pedra') $(Format-IcpCor ':explain' 'PetroleoClaro') $(Format-IcpCor '·' 'Pedra') $(Format-IcpCor ':step' 'PetroleoClaro') $(Format-IcpCor '·' 'Pedra') $(Format-IcpCor ':interactive' 'PetroleoClaro') $(Format-IcpCor '·' 'Pedra') $(Format-IcpCor ':cancel' 'PetroleoClaro')"
-        "$(Format-IcpCor '╰─' 'Petroleo') $(Format-IcpCor 'Um comando por linha (rejeita pré-voo/erro na hora). Enter em linha vazia executa.' 'Neutro')"
+        "$(Format-AgentToolsColor '╭─' 'Petroleo') $(Format-AgentToolsColor "AgentTools · icp v$ver" 'Ambar' -Negrito) $(Format-AgentToolsColor '· compositor interativo' 'Neutro')"
+        "$(Format-AgentToolsColor '│ ' 'Pedra')$(Format-AgentToolsColor 'pasta:' 'Neutro') $(Format-AgentToolsColor $dir 'Creme')$(if ($git) { "  $(Format-AgentToolsColor "git: $git" 'PetroleoClaro')" })  $(Format-AgentToolsColor "logs: $logsCount" 'Pedra')"
+        "$(Format-AgentToolsColor '│ ' 'Pedra')$(Format-AgentToolsColor 'comandos:' 'Neutro') $(Format-AgentToolsColor ':list' 'PetroleoClaro') $(Format-AgentToolsColor '·' 'Pedra') $(Format-AgentToolsColor ':del [N]' 'PetroleoClaro') $(Format-AgentToolsColor '·' 'Pedra') $(Format-AgentToolsColor ':edit N txt' 'PetroleoClaro') $(Format-AgentToolsColor '·' 'Pedra') $(Format-AgentToolsColor ':clear' 'PetroleoClaro') $(Format-AgentToolsColor '·' 'Pedra') $(Format-AgentToolsColor ':explain' 'PetroleoClaro') $(Format-AgentToolsColor '·' 'Pedra') $(Format-AgentToolsColor ':step' 'PetroleoClaro') $(Format-AgentToolsColor '·' 'Pedra') $(Format-AgentToolsColor ':interactive' 'PetroleoClaro') $(Format-AgentToolsColor '·' 'Pedra') $(Format-AgentToolsColor ':cancel' 'PetroleoClaro')"
+        "$(Format-AgentToolsColor '╰─' 'Petroleo') $(Format-AgentToolsColor 'Um comando por linha (rejeita pré-voo/erro na hora). Enter em linha vazia executa.' 'Neutro')"
     )
     $emitidas = 0
     foreach ($l in $linhas) {
@@ -348,17 +348,17 @@ function Invoke-IcpCompositor {
     while ($true) {
         $n = $estado.Linhas.Count + 1
         $tags = @()
-        if ($estado.Explain) { $tags += (Format-IcpCor '[-Explain]' 'PetroleoClaro') }
-        if ($estado.Step) { $tags += (Format-IcpCor '[-Step]' 'Ambar') }
-        if ($estado.Interactive) { $tags += (Format-IcpCor '[-Interactive]' 'Oliva') }
+        if ($estado.Explain) { $tags += (Format-AgentToolsColor '[-Explain]' 'PetroleoClaro') }
+        if ($estado.Step) { $tags += (Format-AgentToolsColor '[-Step]' 'Ambar') }
+        if ($estado.Interactive) { $tags += (Format-AgentToolsColor '[-Interactive]' 'Oliva') }
         $tagExp = if ($tags.Count -gt 0) { ' ' + ($tags -join ' ') } else { '' }
-        $prompt = "  $(Format-IcpCor "$n" 'Ambar')$tagExp $(Format-IcpCor '›' 'PetroleoClaro') "
+        $prompt = "  $(Format-AgentToolsColor "$n" 'Ambar')$tagExp $(Format-AgentToolsColor '›' 'PetroleoClaro') "
         $promptVis = (Remove-Ansi -Text $prompt).Length
         $entrada = Read-IcpCompositorLinha -Prompt $prompt
         if ($null -eq $entrada) {
             Write-Host ''
             $linhasTela++
-            Write-Host (Format-IcpCor 'icp: compositor cancelado.' 'Neutro')
+            Write-Host (Format-AgentToolsColor 'icp: compositor cancelado.' 'Neutro')
             return [pscustomobject]@{ Executar = $false; ScriptBlock = $null; Explain = $false; Step = $false; Interactive = $false; LinhasTela = 0 }
         }
         $subs = @($entrada -split '\r?\n')
@@ -369,21 +369,21 @@ function Invoke-IcpCompositor {
         $res = Invoke-IcpCompositorComando -Estado $estado -Entrada $entrada
         switch ($res.Acao) {
             'cancelar' {
-                $linhasTela += & $emit (Format-IcpCor 'icp: compositor cancelado (nada foi executado).' 'Neutro')
+                $linhasTela += & $emit (Format-AgentToolsColor 'icp: compositor cancelado (nada foi executado).' 'Neutro')
                 return [pscustomobject]@{ Executar = $false; ScriptBlock = $null; Explain = $false; Step = $false; Interactive = $false; LinhasTela = 0 }
             }
             'rejeitado' {
                 foreach ($av in $res.Avisos) {
-                    $linhasTela += & $emit (Format-IcpCor "  [PRÉ-VOO] $av" 'Terracota' -Negrito)
+                    $linhasTela += & $emit (Format-AgentToolsColor "  [PRÉ-VOO] $av" 'Terracota' -Negrito)
                 }
                 foreach ($es in $res.ErrosSintaxe) {
-                    $linhasTela += & $emit (Format-IcpCor "  [SINTAXE] $es" 'Terracota' -Negrito)
+                    $linhasTela += & $emit (Format-AgentToolsColor "  [SINTAXE] $es" 'Terracota' -Negrito)
                 }
-                $linhasTela += & $emit (Format-IcpCor "  $($res.Mensagem)" 'Laranja')
+                $linhasTela += & $emit (Format-AgentToolsColor "  $($res.Mensagem)" 'Laranja')
             }
             'vazio' {
                 if ($estado.Linhas.Count -eq 0) {
-                    $pVazio = "  $(Format-IcpCor 'Rascunho vazio:' 'Ambar') $(Format-IcpCor '[A] Continuar digitando · [Enter/C] Cancelar › ' 'Neutro')"
+                    $pVazio = "  $(Format-AgentToolsColor 'Rascunho vazio:' 'Ambar') $(Format-AgentToolsColor '[A] Continuar digitando · [Enter/C] Cancelar › ' 'Neutro')"
                     $pVazioVis = (Remove-Ansi -Text $pVazio).Length
                     [Console]::Write($pVazio)
                     $resp = try { [Console]::ReadLine() } catch { $null }
@@ -393,10 +393,10 @@ function Invoke-IcpCompositor {
                     }
                     $linhasTela += [Math]::Max(1, [int][Math]::Ceiling(($pVazioVis + $resp.Length) / [double]$w))
                     if ($resp.Trim() -match '^(?i)a$') { continue }
-                    $linhasTela += & $emit (Format-IcpCor 'icp: compositor cancelado.' 'Neutro')
+                    $linhasTela += & $emit (Format-AgentToolsColor 'icp: compositor cancelado.' 'Neutro')
                     return [pscustomobject]@{ Executar = $false; ScriptBlock = $null; Explain = $false; Step = $false; Interactive = $false; LinhasTela = 0 }
                 }
-                $pConf = "  $(Format-IcpCor '[Enter/S]' 'Oliva') $(Format-IcpCor 'Executar' 'Creme') $(Format-IcpCor '·' 'Pedra') $(Format-IcpCor '[P]' 'Ambar') $(Format-IcpCor 'Passo a passo' 'Neutro') $(Format-IcpCor '·' 'Pedra') $(Format-IcpCor '[A]' 'PetroleoClaro') $(Format-IcpCor 'Continuar' 'Neutro') $(Format-IcpCor '·' 'Pedra') $(Format-IcpCor '[E]' 'Ambar') $(Format-IcpCor '-Explain' 'Neutro') $(Format-IcpCor '·' 'Pedra') $(Format-IcpCor '[C]' 'Terracota') $(Format-IcpCor 'Cancelar › ' 'Neutro')"
+                $pConf = "  $(Format-AgentToolsColor '[Enter/S]' 'Oliva') $(Format-AgentToolsColor 'Executar' 'Creme') $(Format-AgentToolsColor '·' 'Pedra') $(Format-AgentToolsColor '[P]' 'Ambar') $(Format-AgentToolsColor 'Passo a passo' 'Neutro') $(Format-AgentToolsColor '·' 'Pedra') $(Format-AgentToolsColor '[A]' 'PetroleoClaro') $(Format-AgentToolsColor 'Continuar' 'Neutro') $(Format-AgentToolsColor '·' 'Pedra') $(Format-AgentToolsColor '[E]' 'Ambar') $(Format-AgentToolsColor '-Explain' 'Neutro') $(Format-AgentToolsColor '·' 'Pedra') $(Format-AgentToolsColor '[C]' 'Terracota') $(Format-AgentToolsColor 'Cancelar › ' 'Neutro')"
                 $pConfVis = (Remove-Ansi -Text $pConf).Length
                 [Console]::Write($pConf)
                 $resp = try { [Console]::ReadLine() } catch { $null }
@@ -407,7 +407,7 @@ function Invoke-IcpCompositor {
                 $linhasTela += [Math]::Max(1, [int][Math]::Ceiling(($pConfVis + $resp.Length) / [double]$w))
                 $op = $resp.Trim()
                 if ($op -match '^(?i)(?:c|cancel|n)$') {
-                    $linhasTela += & $emit (Format-IcpCor 'icp: compositor cancelado (nada foi executado).' 'Neutro')
+                    $linhasTela += & $emit (Format-AgentToolsColor 'icp: compositor cancelado (nada foi executado).' 'Neutro')
                     return [pscustomobject]@{ Executar = $false; ScriptBlock = $null; Explain = $false; Step = $false; Interactive = $false; LinhasTela = 0 }
                 }
                 if ($op -match '^(?i)a$') { continue }
@@ -416,43 +416,43 @@ function Invoke-IcpCompositor {
                     $usarStep = $estado.Step -or ($op -match '^(?i)(?:p|passo|step)$')
                     $comp = ConvertTo-IcpCompositorScriptBlock -Estado $estado
                     if (-not $comp.Ok) {
-                        $linhasTela += & $emit (Format-IcpCor "  [SINTAXE] $($comp.Erro) — corrija com :edit ou :del." 'Terracota')
+                        $linhasTela += & $emit (Format-AgentToolsColor "  [SINTAXE] $($comp.Erro) — corrija com :edit ou :del." 'Terracota')
                         continue
                     }
                     return [pscustomobject]@{ Executar = $true; ScriptBlock = $comp.ScriptBlock; Explain = $usarExplain; Step = $usarStep; Interactive = $estado.Interactive; LinhasTela = $linhasTela }
                 }
-                $linhasTela += & $emit (Format-IcpCor '  Opção não reconhecida; voltando à edição.' 'Ambar')
+                $linhasTela += & $emit (Format-AgentToolsColor '  Opção não reconhecida; voltando à edição.' 'Ambar')
             }
             'lista' {
                 if ($estado.Linhas.Count -eq 0) {
-                    $linhasTela += & $emit (Format-IcpCor '  (rascunho vazio)' 'Pedra')
+                    $linhasTela += & $emit (Format-AgentToolsColor '  (rascunho vazio)' 'Pedra')
                 }
                 else {
                     for ($i = 0; $i -lt $estado.Linhas.Count; $i++) {
                         $cmdCol = Format-IcpComandoColorido -Texto $estado.Linhas[$i]
-                        $linhasTela += & $emit "  $(Format-IcpCor "$($i + 1)." 'Ambar') $cmdCol"
+                        $linhasTela += & $emit "  $(Format-AgentToolsColor "$($i + 1)." 'Ambar') $cmdCol"
                     }
                 }
                 foreach ($av in $res.Avisos) {
-                    $linhasTela += & $emit (Format-IcpCor "  [PRÉ-VOO] $av" 'Terracota')
+                    $linhasTela += & $emit (Format-AgentToolsColor "  [PRÉ-VOO] $av" 'Terracota')
                 }
                 foreach ($es in $res.ErrosSintaxe) {
-                    $linhasTela += & $emit (Format-IcpCor "  [SINTAXE] $es" 'Terracota')
+                    $linhasTela += & $emit (Format-AgentToolsColor "  [SINTAXE] $es" 'Terracota')
                 }
             }
             'ajuda' {
-                $linhasTela += & $emit (Format-IcpCor '  :list | :del [N] | :edit N <cmd> | :clear | :explain | :step | :interactive | :cancel | Enter vazio executa' 'PetroleoClaro')
+                $linhasTela += & $emit (Format-AgentToolsColor '  :list | :del [N] | :edit N <cmd> | :clear | :explain | :step | :interactive | :cancel | Enter vazio executa' 'PetroleoClaro')
             }
             'erro' {
-                $linhasTela += & $emit (Format-IcpCor "  $($res.Mensagem)" 'Terracota')
+                $linhasTela += & $emit (Format-AgentToolsColor "  $($res.Mensagem)" 'Terracota')
             }
             default {
                 if ($res.Mensagem) {
                     $corMsg = if ($res.Incompleto) { 'Ambar' } else { 'PetroleoClaro' }
-                    $linhasTela += & $emit (Format-IcpCor "  $($res.Mensagem)" $corMsg)
+                    $linhasTela += & $emit (Format-AgentToolsColor "  $($res.Mensagem)" $corMsg)
                 }
                 foreach ($av in $res.Avisos) {
-                    $linhasTela += & $emit (Format-IcpCor "  [PRÉ-VOO] $av" 'Laranja')
+                    $linhasTela += & $emit (Format-AgentToolsColor "  [PRÉ-VOO] $av" 'Laranja')
                 }
             }
         }
@@ -464,16 +464,16 @@ function Read-IcpConfirmacaoPasso {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '',
         Justification = 'Exibe prompt de confirmação passo a passo no terminal interativo.')]
     param([int]$ProximoN, [int]$Total, [string]$ProximoComando, [string]$ProximoRotulo = '')
-    $borda = Format-IcpCor '│ ' 'Pedra'
+    $borda = Format-AgentToolsColor '│ ' 'Pedra'
     if (-not [string]::IsNullOrWhiteSpace($ProximoRotulo)) {
-        Write-Host "$borda$(Format-IcpCor '▸' 'Ambar') $(Format-IcpCor "Próximo [$ProximoN/$Total]:" 'Ambar' -Negrito) $(Format-IcpCor $ProximoRotulo 'Creme' -Negrito)"
-        Write-Host "$borda  $(Format-IcpCor '$' 'Pedra') $(Format-IcpComandoColorido -Texto $ProximoComando)"
+        Write-Host "$borda$(Format-AgentToolsColor '▸' 'Ambar') $(Format-AgentToolsColor "Próximo [$ProximoN/$Total]:" 'Ambar' -Negrito) $(Format-AgentToolsColor $ProximoRotulo 'Creme' -Negrito)"
+        Write-Host "$borda  $(Format-AgentToolsColor '$' 'Pedra') $(Format-IcpComandoColorido -Texto $ProximoComando)"
     }
     else {
-        Write-Host "$borda$(Format-IcpCor '▸' 'Ambar') $(Format-IcpCor "Próximo [$ProximoN/$Total]:" 'Ambar' -Negrito) $(Format-IcpComandoColorido -Texto $ProximoComando)"
+        Write-Host "$borda$(Format-AgentToolsColor '▸' 'Ambar') $(Format-AgentToolsColor "Próximo [$ProximoN/$Total]:" 'Ambar' -Negrito) $(Format-IcpComandoColorido -Texto $ProximoComando)"
     }
     while ($true) {
-        $p = "$(Format-IcpCor '│   ' 'Pedra')$(Format-IcpCor '[Enter/S]' 'Oliva') $(Format-IcpCor 'Executar' 'Creme') $(Format-IcpCor '·' 'Pedra') $(Format-IcpCor '[A]' 'PetroleoClaro') $(Format-IcpCor 'Rodar restantes' 'Neutro') $(Format-IcpCor '·' 'Pedra') $(Format-IcpCor '[C]' 'Terracota') $(Format-IcpCor 'Parar aqui › ' 'Neutro')"
+        $p = "$(Format-AgentToolsColor '│   ' 'Pedra')$(Format-AgentToolsColor '[Enter/S]' 'Oliva') $(Format-AgentToolsColor 'Executar' 'Creme') $(Format-AgentToolsColor '·' 'Pedra') $(Format-AgentToolsColor '[A]' 'PetroleoClaro') $(Format-AgentToolsColor 'Rodar restantes' 'Neutro') $(Format-AgentToolsColor '·' 'Pedra') $(Format-AgentToolsColor '[C]' 'Terracota') $(Format-AgentToolsColor 'Parar aqui › ' 'Neutro')"
         [Console]::Write($p)
         $resp = try { [Console]::ReadLine() } catch { $null }
         if ($null -eq $resp) {
@@ -484,6 +484,6 @@ function Read-IcpConfirmacaoPasso {
         if ($op -eq '' -or $op -match '^(?i)(?:s|sim|y|yes|ok)$') { return 'seguir' }
         if ($op -match '^(?i)(?:a|all|t|todos)$') { return 'todos' }
         if ($op -match '^(?i)(?:c|cancel|n|nao|não|q|quit|p|parar)$') { return 'parar' }
-        Write-Host "$borda  $(Format-IcpCor 'Opção não reconhecida; use Enter/S, A ou C.' 'Ambar')"
+        Write-Host "$borda  $(Format-AgentToolsColor 'Opção não reconhecida; use Enter/S, A ou C.' 'Ambar')"
     }
 }

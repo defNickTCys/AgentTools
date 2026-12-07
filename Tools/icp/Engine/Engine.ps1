@@ -70,7 +70,7 @@ function ConvertTo-IcpCommandOutput {
     if ($MarkerLine) { $linhas += $MarkerLine }
     if ($EngineState.Mascarar -and $linhas.Count -gt 0) {
         $ocultosOut = 0
-        $linhas = @((Hide-IcpSegredo -Text ($linhas -join "`n") -Contagem ([ref]$ocultosOut)) -split "`n")
+        $linhas = @((Hide-AgentToolsSecret -Text ($linhas -join "`n") -Contagem ([ref]$ocultosOut)) -split "`n")
         $EngineState.Ocultos += $ocultosOut
     }
     return [string[]]@($linhas)
@@ -197,29 +197,29 @@ function Complete-IcpReportDelivery {
 
     $modoRel = if ($Eng.Explicar) { 'completo/-Explain' } else { 'compacto' }
     if ($Eng.Formato -ne 'xml') { $modoRel += " · $($Eng.Formato)" }
-    $durTotal = Format-IcpDuracao -Ms $MsTotal
+    $durTotal = Format-AgentToolsDuration -Ms $MsTotal
     if ($Eng.Interativo) {
         $corResT = if ($resultado -eq 'OK') { 'Oliva' } elseif (($InterrompidoCtrlC -or $Eng.ParadoOperador) -and $falhas.Count -eq 0) { 'Ambar' } else { 'Terracota' }
         $icRes = if ($resultado -eq 'OK') { '✓' } elseif (($InterrompidoCtrlC -or $Eng.ParadoOperador) -and $falhas.Count -eq 0) { '■' } else { '✗' }
-        & $emitLine "$(Format-IcpCor '╰─' 'Petroleo') $(Format-IcpCor "$icRes Resultado: $resultado" $corResT -Negrito) $(Format-IcpCor "($durTotal · $modoRel)" 'Neutro')" -NoColorArg
+        & $emitLine "$(Format-AgentToolsColor '╰─' 'Petroleo') $(Format-AgentToolsColor "$icRes Resultado: $resultado" $corResT -Negrito) $(Format-AgentToolsColor "($durTotal · $modoRel)" 'Neutro')" -NoColorArg
         if ($Eng.ModoOut) {
-            if ($outCaminho) { & $emitLine (Format-IcpCor "--- Relatório ($($texto.Length) caracteres) gravado em: $outCaminho" 'Ambar') -NoColorArg }
+            if ($outCaminho) { & $emitLine (Format-AgentToolsColor "--- Relatório ($($texto.Length) caracteres) gravado em: $outCaminho" 'Ambar') -NoColorArg }
         }
         elseif ($arquivo) {
-            & $emitLine (Format-IcpCor "--- Relatório ($($texto.Length) caracteres) gravado em: $arquivo" 'Ambar') -NoColorArg
-            if ($Eng.SemClip) { & $emitLine (Format-IcpCor '--- Área de transferência: não usada (-NoClipboard).' 'Neutro') -NoColorArg }
-            else { & $emitLine (Format-IcpCor "--- Área de transferência: resumo de $($clip.Length) caracteres com o caminho. Anexe o arquivo." 'Ambar') -NoColorArg }
+            & $emitLine (Format-AgentToolsColor "--- Relatório ($($texto.Length) caracteres) gravado em: $arquivo" 'Ambar') -NoColorArg
+            if ($Eng.SemClip) { & $emitLine (Format-AgentToolsColor '--- Área de transferência: não usada (-NoClipboard).' 'Neutro') -NoColorArg }
+            else { & $emitLine (Format-AgentToolsColor "--- Área de transferência: resumo de $($clip.Length) caracteres com o caminho. Anexe o arquivo." 'Ambar') -NoColorArg }
         }
         elseif ($Eng.ModoStdout) {
-            & $emitLine (Format-IcpCor "--- Relatório v2 completo ($($texto.Length) caracteres) entregue no stdout/pipeline." 'Ambar') -NoColorArg
+            & $emitLine (Format-AgentToolsColor "--- Relatório v2 completo ($($texto.Length) caracteres) entregue no stdout/pipeline." 'Ambar') -NoColorArg
         }
-        elseif ($Eng.SemClip) { & $emitLine (Format-IcpCor '--- Área de transferência: não usada (-NoClipboard).' 'Neutro') -NoColorArg }
-        elseif ($copiou) { & $emitLine (Format-IcpCor "--- Relatório copiado para a área de transferência ($($clip.Length) caracteres)." 'Oliva') -NoColorArg }
+        elseif ($Eng.SemClip) { & $emitLine (Format-AgentToolsColor '--- Área de transferência: não usada (-NoClipboard).' 'Neutro') -NoColorArg }
+        elseif ($copiou) { & $emitLine (Format-AgentToolsColor "--- Relatório copiado para a área de transferência ($($clip.Length) caracteres)." 'Oliva') -NoColorArg }
         if ($naoExec.Count -gt 0) {
-            & $emitLine (Format-IcpCor "--- Comandos não executados: $($naoExec.Count)" 'Neutro') -NoColorArg
+            & $emitLine (Format-AgentToolsColor "--- Comandos não executados: $($naoExec.Count)" 'Neutro') -NoColorArg
         }
         if ($Eng.Ocultos -gt 0) {
-            & $emitLine (Format-IcpCor "--- Segredos ocultados no relatório: $($Eng.Ocultos) (a tela mostra o original)" 'Ambar') -NoColorArg
+            & $emitLine (Format-AgentToolsColor "--- Segredos ocultados no relatório: $($Eng.Ocultos) (a tela mostra o original)" 'Ambar') -NoColorArg
         }
     }
     else {
@@ -280,7 +280,7 @@ function Invoke-IcpEngineDispatch {
             $rotuloMasc = $rotuloRaw
             if ($e.Mascarar -and -not [string]::IsNullOrWhiteSpace($rotuloRaw)) {
                 $ocultosRot = 0
-                $rotuloMasc = Hide-IcpSegredo -Text $rotuloRaw -Contagem ([ref]$ocultosRot)
+                $rotuloMasc = Hide-AgentToolsSecret -Text $rotuloRaw -Contagem ([ref]$ocultosRot)
                 $e.Ocultos += $ocultosRot
             }
             $e.CurRotulo = $rotuloRaw
@@ -309,8 +309,8 @@ function Invoke-IcpEngineDispatch {
             }
             if ($e.Mascarar) {
                 $ocultosCmd = 0
-                $cmdAstMasc = Hide-IcpAtribuicaoSensivel -Ast $e.CurStmt -Text $e.CurCmdText -Contagem ([ref]$ocultosCmd)
-                $cmdSegMasc = Hide-IcpSegredo -Text $cmdAstMasc -Contagem ([ref]$ocultosCmd)
+                $cmdAstMasc = Hide-AgentToolsSensitiveAssignment -Ast $e.CurStmt -Text $e.CurCmdText -Contagem ([ref]$ocultosCmd)
+                $cmdSegMasc = Hide-AgentToolsSecret -Text $cmdAstMasc -Contagem ([ref]$ocultosCmd)
                 $e.Ocultos += $ocultosCmd
                 $e.CurReg.Comando = $cmdSegMasc
             }
@@ -321,8 +321,8 @@ function Invoke-IcpEngineDispatch {
 
             if ($e.Parar) {
                 if ($e.Interativo) {
-                    $labelFmt = if ($e.CurRotuloTela) { Format-IcpCor $e.CurRotuloTela 'Creme' } else { Format-IcpComandoColorido -Texto $resumo }
-                    Write-Host "$(Format-IcpCor '│ ' 'Pedra')$(Format-IcpCor "[$($e.CurReg.N)/$($e.Total)] " 'Neutro')$(Format-IcpCor 'NAO_EXECUTADO' 'Pedra') $labelFmt"
+                    $labelFmt = if ($e.CurRotuloTela) { Format-AgentToolsColor $e.CurRotuloTela 'Creme' } else { Format-IcpComandoColorido -Texto $resumo }
+                    Write-Host "$(Format-AgentToolsColor '│ ' 'Pedra')$(Format-AgentToolsColor "[$($e.CurReg.N)/$($e.Total)] " 'Neutro')$(Format-AgentToolsColor 'NAO_EXECUTADO' 'Pedra') $labelFmt"
                 }
                 else {
                     Write-Host "[$($e.CurReg.N)/$($e.Total)] " -NoNewline
@@ -368,12 +368,12 @@ function Invoke-IcpEngineDispatch {
                 $e.CurForcarCor = $false
                 $e.CurEnvAntes = $null
                 $e.CurBaseFilhos = if ($e.TemProcessTree) { Get-AgentToolsProcessBaseline -RootPid $PID } else { $null }
-                $borda = Format-IcpCor '│ ' 'Pedra'
-                $cabInt = "$borda$(Format-IcpCor "[$($e.CurReg.N)/$($e.Total)]" 'Neutro') $(Format-IcpCor '▸ INTERATIVO' 'Ambar' -Negrito) "
-                $cabInt += if ($e.CurRotuloTela) { Format-IcpCor $e.CurRotuloTela 'Creme' -Negrito } else { Format-IcpComandoColorido -Texto $resumo }
+                $borda = Format-AgentToolsColor '│ ' 'Pedra'
+                $cabInt = "$borda$(Format-AgentToolsColor "[$($e.CurReg.N)/$($e.Total)]" 'Neutro') $(Format-AgentToolsColor '▸ INTERATIVO' 'Ambar' -Negrito) "
+                $cabInt += if ($e.CurRotuloTela) { Format-AgentToolsColor $e.CurRotuloTela 'Creme' -Negrito } else { Format-IcpComandoColorido -Texto $resumo }
                 Write-Host $cabInt
                 if ($e.TimeoutSeg -gt 0) {
-                    Write-Host "$borda  $(Format-IcpCor '[INTERATIVO] timeout suspenso durante interação do operador' 'Neutro')"
+                    Write-Host "$borda  $(Format-AgentToolsColor '[INTERATIVO] timeout suspenso durante interação do operador' 'Neutro')"
                 }
                 $e.CurLastOutputSw = [System.Diagnostics.Stopwatch]::StartNew()
                 $e.CurSw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -620,36 +620,36 @@ function Invoke-IcpEngineDispatch {
             }
             if ($e.CompactLive -and $e.CurReg.Status -eq 'OK' -and $errosSilenciosos -eq 0 -and $e.CurReg.SegundoPlano.Count -eq 0 -and -not $e.CurInterativoCmd -and -not @($tipos | Where-Object { $_ -match 'Warning|Aviso' }).Count) { $tela = @() }
             if ($msgTimeout) { $tela += $msgTimeout }
-            $durTela = Format-IcpDuracao -Ms $e.CurReg.Ms
+            $durTela = Format-AgentToolsDuration -Ms $e.CurReg.Ms
             $durSuf = if ($e.CurInterativoCmd) { "($durTela · interativo)" } else { "($durTela)" }
             $labelTela = if ($e.CurRotuloTela) { $e.CurRotuloTela } else { $e.CurResumo }
 
             if ($e.Interativo) {
-                $borda = Format-IcpCor '│ ' 'Pedra'
+                $borda = Format-AgentToolsColor '│ ' 'Pedra'
                 $corSt = if ($e.CurReg.Status -eq 'OK') { 'Oliva' } else { 'Terracota' }
-                $cabCmd = "$borda$(Format-IcpCor "[$($e.CurReg.N)/$($e.Total)]" 'Neutro') $(Format-IcpCor "$icone $($e.CurReg.Status)" $corSt -Negrito)"
+                $cabCmd = "$borda$(Format-AgentToolsColor "[$($e.CurReg.N)/$($e.Total)]" 'Neutro') $(Format-AgentToolsColor "$icone $($e.CurReg.Status)" $corSt -Negrito)"
                 if ($exitTela) {
                     $corExit = if ($e.CurReg.Status -eq 'OK') { 'Pedra' } else { 'Terracota' }
-                    $cabCmd += Format-IcpCor $exitTela $corExit
+                    $cabCmd += Format-AgentToolsColor $exitTela $corExit
                 }
-                $cmdSeg = if ($e.CurRotuloTela) { Format-IcpCor $e.CurRotuloTela 'Creme' } else { Format-IcpComandoColorido -Texto $e.CurResumo }
-                $cabCmd += " $cmdSeg $(Format-IcpCor $durSuf 'Pedra')"
+                $cmdSeg = if ($e.CurRotuloTela) { Format-AgentToolsColor $e.CurRotuloTela 'Creme' } else { Format-IcpComandoColorido -Texto $e.CurResumo }
+                $cabCmd += " $cmdSeg $(Format-AgentToolsColor $durSuf 'Pedra')"
                 Write-Host $cabCmd
                 foreach ($l in ($tela | Select-Object -First 40)) {
                     if ($l.StartsWith('[ERRO] ')) {
-                        if ($l.Contains([char]27)) { Write-Host "$borda  $(Format-IcpCor '[ERRO] ' 'Terracota')$($l.Substring(7))" }
-                        else { Write-Host "$borda  $(Format-IcpCor $l 'Terracota')" }
+                        if ($l.Contains([char]27)) { Write-Host "$borda  $(Format-AgentToolsColor '[ERRO] ' 'Terracota')$($l.Substring(7))" }
+                        else { Write-Host "$borda  $(Format-AgentToolsColor $l 'Terracota')" }
                     }
                     else { Write-Host "$borda  $l" }
                 }
                 if ($tela.Count -gt 40) {
-                    Write-Host "$borda  $(Format-IcpCor "(+$($tela.Count - 40) linhas; completo no relatório)" 'Neutro')"
+                    Write-Host "$borda  $(Format-AgentToolsColor "(+$($tela.Count - 40) linhas; completo no relatório)" 'Neutro')"
                 }
                 if ($errosSilenciosos -gt 0) {
-                    Write-Host "$borda  $(Format-IcpCor "[SILENCIOSO] +$errosSilenciosos erro(s) silencioso(s) registrado(s) em `$global:Error" 'Laranja')"
+                    Write-Host "$borda  $(Format-AgentToolsColor "[SILENCIOSO] +$errosSilenciosos erro(s) silencioso(s) registrado(s) em `$global:Error" 'Laranja')"
                 }
                 if ($e.CurReg.SegundoPlano.Count -gt 0) {
-                    Write-Host "$borda  $(Format-IcpCor "[SEGUNDO PLANO] Processo(s) iniciado(s) ainda ativo(s): $($e.CurReg.SegundoPlano -join ', ')" 'Laranja')"
+                    Write-Host "$borda  $(Format-AgentToolsColor "[SEGUNDO PLANO] Processo(s) iniciado(s) ainda ativo(s): $($e.CurReg.SegundoPlano -join ', ')" 'Laranja')"
                 }
             }
             else {
@@ -791,7 +791,7 @@ function Invoke-IcpEngine {
     $script:IcpProfundidade++
     try {
         if ($__paramSet -eq 'Inicio') {
-            if (-not (Test-IcpInterativo -RequireInput)) {
+            if (-not (Test-AgentToolsInteractive -RequireInput)) {
                 Write-Host 'Uso: icp { <comandos> } | icp -Help'
                 return
             }
@@ -803,7 +803,7 @@ function Invoke-IcpEngine {
                 catch { $null = $_ }
                 $__comp = Invoke-IcpCompositor
                 if (-not $__comp -or -not $__comp.Executar) { return }
-                Clear-IcpLinhasTela -Linhas $__comp.LinhasTela
+                Clear-AgentToolsConsoleLine -Linhas $__comp.LinhasTela
                 $ScriptBlock = $__comp.ScriptBlock
                 $__explicar = [bool]$__comp.Explain
                 $__passoAPasso = [bool]$__comp.Step
@@ -815,8 +815,8 @@ function Invoke-IcpEngine {
             }
         }
 
-        $__interativo = Test-IcpInterativo
-        $__temEntradaInterativa = Test-IcpInterativo -RequireInput
+        $__interativo = Test-AgentToolsInteractive
+        $__temEntradaInterativa = Test-AgentToolsInteractive -RequireInput
         $__cursorAntes = if ($__interativo) { try { [Console]::CursorVisible } catch { $null } } else { $null }
         $__usarStatus = (-not $__semStatus) -and $__interativo
         $__preservarCorTela = $__interativo -and [string]::IsNullOrEmpty($env:NO_COLOR)
@@ -847,13 +847,13 @@ function Invoke-IcpEngine {
                     -ScriptBlockText $ScriptBlock.Ast.Extent.Text `
                     -WindowWidth $__winW -WindowHeight $__winH
                 if ($__medBloco.Cabe) {
-                    Clear-IcpLinhasTela -Linhas $__medBloco.Recolher
+                    Clear-AgentToolsConsoleLine -Linhas $__medBloco.Recolher
                 }
             }
         }
 
         $__swTotal = [System.Diagnostics.Stopwatch]::StartNew()
-        $__temaInt = if ($__interativo) { Get-IcpTema } else { $null }
+        $__temaInt = if ($__interativo) { Get-AgentToolsTheme } else { $null }
         $__prefInt = if ($__interativo -and $null -ne $__temaInt) { "$($__temaInt.Pedra)│ $($__temaInt.Reset)  $($__temaInt.Laranja)" } else { '' }
         $__sufInt = if ($__interativo -and $null -ne $__temaInt) { $__temaInt.Reset } else { '' }
 
@@ -959,13 +959,13 @@ function Invoke-IcpEngine {
                 if ($__modoInterativo) { $__modoCab += ' · -Interactive' }
                 if ($__formato -ne 'xml') { $__modoCab += " · $__formato" }
                 if ($__eng.Bloqueado) { $__modoCab += ' · pré-voo' }
-                Write-Host "$(Format-IcpCor '╭─' 'Petroleo') $(Format-IcpCor 'icp' 'Ambar' -Negrito) $(Format-IcpCor "· $($__eng.Total) comando(s) · $__modoCab" 'Neutro')"
+                Write-Host "$(Format-AgentToolsColor '╭─' 'Petroleo') $(Format-AgentToolsColor 'icp' 'Ambar' -Negrito) $(Format-AgentToolsColor "· $($__eng.Total) comando(s) · $__modoCab" 'Neutro')"
             }
 
             if ($__eng.Bloqueado) {
                 foreach ($__b in $__eng.Bloqueios) {
                     if ($__interativo) {
-                        Write-Host "$(Format-IcpCor '│ ' 'Pedra')$(Format-IcpCor "[PRE-VOO] BLOQUEADO: $__b" 'Terracota' -Negrito)"
+                        Write-Host "$(Format-AgentToolsColor '│ ' 'Pedra')$(Format-AgentToolsColor "[PRE-VOO] BLOQUEADO: $__b" 'Terracota' -Negrito)"
                     }
                     else {
                         Write-Host "[PRE-VOO] BLOQUEADO: $__b" -ForegroundColor Red
@@ -1094,10 +1094,10 @@ function Invoke-IcpEngine {
                     $__remRot = if ($null -ne $__remMeta) { $__remMeta.Rotulo } else { $null }
                     if ($__eng.Mascarar) {
                         $__ocRem = 0
-                        $__remAstMasc = Hide-IcpAtribuicaoSensivel -Ast $__remStmt -Text $__remCmd -Contagem ([ref]$__ocRem)
-                        $__remCmd = Hide-IcpSegredo -Text $__remAstMasc -Contagem ([ref]$__ocRem)
+                        $__remAstMasc = Hide-AgentToolsSensitiveAssignment -Ast $__remStmt -Text $__remCmd -Contagem ([ref]$__ocRem)
+                        $__remCmd = Hide-AgentToolsSecret -Text $__remAstMasc -Contagem ([ref]$__ocRem)
                         if (-not [string]::IsNullOrWhiteSpace($__remRot)) {
-                            $__remRot = Hide-IcpSegredo -Text $__remRot -Contagem ([ref]$__ocRem)
+                            $__remRot = Hide-AgentToolsSecret -Text $__remRot -Contagem ([ref]$__ocRem)
                         }
                         $__eng.Ocultos += $__ocRem
                     }

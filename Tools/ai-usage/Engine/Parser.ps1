@@ -275,16 +275,16 @@ function Get-AiUsageWindowLabel {
 
 function Format-AiUsageSafeText {
     # Saneia texto livre (erros/stderr): colapsa quebras de linha, mascara segredos/e-mails e trunca.
-    # Fail-closed: sem Hide-IcpSegredo disponível (ou em erro), devolve marcador, nunca o texto original.
+    # Fail-closed: sem Hide-AgentToolsSecret disponível (ou em erro), devolve marcador, nunca o texto original.
     param(
         [string]$Text,
         [int]$MaxLength = 60
     )
     if ([string]::IsNullOrWhiteSpace($Text)) { return '' }
     $limpo = ($Text -replace '\s+', ' ').Trim()
-    # Só confia no Hide-IcpSegredo do próprio módulo (a origem é conferida, então função global
+    # Só confia no Hide-AgentToolsSecret do próprio módulo (a origem é conferida, então função global
     # homônima não vale); -CommandType Function ignora aliases homônimos.
-    $mascarar = Get-Command -Name 'Hide-IcpSegredo' -CommandType Function -ErrorAction Ignore
+    $mascarar = Get-Command -Name 'Hide-AgentToolsSecret' -CommandType Function -ErrorAction Ignore
     if (-not $script:AgentToolsCoreModules.Contains('Masking') -or -not $mascarar -or
         -not [object]::ReferenceEquals($mascarar.ScriptBlock.Module, $ExecutionContext.SessionState.Module)) {
         return '[segredo ocultado: mascara-indisponivel]'

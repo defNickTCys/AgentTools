@@ -1461,7 +1461,7 @@ git add -f \
             { icp { 1 } -CommandTimeoutSeconds -1 } | Should -Throw
 
             $exportadas = (Get-Module AgentTools).ExportedFunctions.Keys
-            foreach ($priv in 'Show-IcpAjuda', 'Get-IcpOrigemComando', 'Initialize-IcpStatusBar', 'Test-IcpInterativo', 'Test-IcpPreVoo') {
+            foreach ($priv in 'Show-IcpAjuda', 'Get-IcpOrigemComando', 'Initialize-IcpStatusBar', 'Test-AgentToolsInteractive', 'Test-IcpPreVoo') {
                 $exportadas | Should -Not -Contain $priv
             }
         }
@@ -1666,7 +1666,7 @@ git add -f \
                 $saida1.Contains("`r") | Should -BeFalse
 
                 InModuleScope AgentTools {
-                    Format-IcpLinhaLimpa -Text "a`rb`r   " | Should -BeExactly 'b'
+                    Format-AgentToolsCleanLine -Text "a`rb`r   " | Should -BeExactly 'b'
                 }
 
                 $arqCr = Join-Path $dirCr 'prog.txt'
@@ -1718,13 +1718,13 @@ git add -f \
             }
         }
 
-        It 'refinamentos de IcpStatusBar, Format-IcpDuracao, legenda e ajuda 0.9.5 funcionam' {
+        It 'refinamentos de IcpStatusBar, Format-AgentToolsDuration, legenda e ajuda 0.9.5 funcionam' {
             InModuleScope AgentTools {
                 Initialize-IcpStatusBar | Should -BeTrue
                 $sbType = Get-IcpStatusBarType
-                Format-IcpDuracao -Ms 42 | Should -BeExactly '42 ms'
-                Format-IcpDuracao -Ms 1500 | Should -BeExactly '1.5s'
-                Format-IcpDuracao -Ms 65000 | Should -BeExactly '1m05s'
+                Format-AgentToolsDuration -Ms 42 | Should -BeExactly '42 ms'
+                Format-AgentToolsDuration -Ms 1500 | Should -BeExactly '1.5s'
+                Format-AgentToolsDuration -Ms 65000 | Should -BeExactly '1m05s'
 
                 $sbType::RenderLine(0, 1, 2, 'nativo: git.exe', 'teste', 1.2, 0.2, 0, 0, 0, 0, @(), $false, 0, 100, $true, '') | Should -Not -Match '\x1b'
                 $sbType::RenderLine(0, 1, 2, 'nativo: git.exe', 'teste', 1.2, 0.2, 0, 0, 0, 0, @(), $false, 0, 100, $false, '') | Should -Match '\x1b\[38;2;'
@@ -1883,8 +1883,8 @@ git add -f \
 
         It 'funções auxiliares novas da 0.8.0 permanecem privadas' {
             $exp = (Get-Module AgentTools).ExportedFunctions.Keys
-            foreach ($priv in 'ConvertTo-IcpCorAnsi', 'Get-IcpTema', 'Get-IcpStatusBarPalette', 'Format-IcpCor',
-                'Measure-IcpLinhasBloco', 'Clear-IcpLinhasTela', 'Get-IcpLogCount', 'New-IcpCompositorState',
+            foreach ($priv in 'ConvertTo-AgentToolsAnsiColor', 'Get-AgentToolsTheme', 'Get-IcpStatusBarPalette', 'Format-AgentToolsColor',
+                'Measure-IcpLinhasBloco', 'Clear-AgentToolsConsoleLine', 'Get-IcpLogCount', 'New-IcpCompositorState',
                 'Test-IcpCompositorRascunho', 'Resolve-IcpCompositorAviso', 'Invoke-IcpCompositorComando',
                 'ConvertTo-IcpCompositorScriptBlock', 'Format-IcpComandoColorido', 'Read-IcpCompositorLinha',
                 'Read-IcpConfirmacaoPasso', 'Test-IcpPodeForcarCorNativa',
@@ -1993,7 +1993,7 @@ git add -f \
             finally { $env:NO_COLOR = $ncAntes }
         }
 
-        It 'Get-IcpTema suporta terminal, gruvbox-puro e overrides via AGENTTOOLS_ICP_COLORS e realce via Format-IcpComandoColorido' {
+        It 'Get-AgentToolsTheme suporta terminal, gruvbox-puro e overrides via AGENTTOOLS_ICP_COLORS e realce via Format-IcpComandoColorido' {
             $thAntes = $env:AGENTTOOLS_ICP_THEME
             $coAntes = $env:AGENTTOOLS_ICP_COLORS
             $ncAntes = $env:NO_COLOR
@@ -2002,13 +2002,13 @@ git add -f \
                 $env:AGENTTOOLS_ICP_THEME = $null
                 $env:AGENTTOOLS_ICP_COLORS = $null
                 InModuleScope AgentTools {
-                    $def = Get-IcpTema
+                    $def = Get-AgentToolsTheme
                     $def.Oliva | Should -BeExactly "`e[92m"
                     $def.Terracota | Should -BeExactly "`e[91m"
                     $def.Petroleo | Should -BeExactly "`e[38;2;69;133;136m"
 
                     $env:AGENTTOOLS_ICP_THEME = 'terminal'
-                    $term = Get-IcpTema
+                    $term = Get-AgentToolsTheme
                     $term.Oliva | Should -BeExactly "`e[92m"
                     $term.Terracota | Should -BeExactly "`e[91m"
                     $term.Petroleo | Should -BeExactly "`e[36m"
@@ -2016,13 +2016,13 @@ git add -f \
                     ($term.Values -join '') -notmatch '\x1b\[38;2;' | Should -BeTrue
 
                     $env:AGENTTOOLS_ICP_THEME = 'gruvbox-puro'
-                    $gp = Get-IcpTema
+                    $gp = Get-AgentToolsTheme
                     $gp.Oliva | Should -BeExactly "`e[38;2;184;187;38m"
                     $gp.Terracota | Should -BeExactly "`e[38;2;251;73;52m"
 
                     $env:AGENTTOOLS_ICP_THEME = 'gruvbox'
                     $env:AGENTTOOLS_ICP_COLORS = 'ok=#00ff00,falha=red,invalido=cor_desconhecida'
-                    $ov = Get-IcpTema
+                    $ov = Get-AgentToolsTheme
                     $ov.Oliva | Should -BeExactly "`e[38;2;0;255;0m"
                     $ov.Terracota | Should -BeExactly "`e[31m"
                     $ov.Petroleo | Should -BeExactly "`e[38;2;69;133;136m"
@@ -2043,16 +2043,16 @@ git add -f \
             }
         }
 
-        It 'IcpStatusBar e Get-IcpTema respeitam NO_COLOR sem emitir escapes ANSI' {
+        It 'IcpStatusBar e Get-AgentToolsTheme respeitam NO_COLOR sem emitir escapes ANSI' {
             $ncAntes = $env:NO_COLOR
             try {
                 $env:NO_COLOR = '1'
                 InModuleScope AgentTools {
                     Initialize-IcpStatusBar | Should -BeTrue
-                    $tema = Get-IcpTema
+                    $tema = Get-AgentToolsTheme
                     $tema.Petroleo | Should -BeExactly ''
                     $tema.Reset | Should -BeExactly ''
-                    Format-IcpCor -Texto 'teste' -Cor 'Ambar' -Negrito | Should -BeExactly 'teste'
+                    Format-AgentToolsColor -Texto 'teste' -Cor 'Ambar' -Negrito | Should -BeExactly 'teste'
 
                     $sbType = Get-IcpStatusBarType
                     $line = $sbType::RenderLine(0, 2, 4, 'nativo: git.exe', 'git status', 1.4, 0.2, 3, 0, 0, 0, @(), $false, 0, 120, $true, '│ ')
@@ -2149,7 +2149,7 @@ git add -f \
         }
 
         It '-Step pausa entre comandos (seguir/parar/todos), fallback não interativo e :step no compositor' {
-            Mock Test-IcpInterativo -ModuleName AgentTools { $true }
+            Mock Test-AgentToolsInteractive -ModuleName AgentTools { $true }
             $script:RespostasStep = [System.Collections.Generic.Queue[string]]::new([string[]]@('seguir', 'parar'))
             Mock Read-IcpConfirmacaoPasso -ModuleName AgentTools { $script:RespostasStep.Dequeue() }
             $rParar = Invoke-IcpTeste { 'um'; 'dois'; 'tres' } @{ Step = $true }
@@ -2166,7 +2166,7 @@ git add -f \
             $rTodos | Should -Match '<comandos total="3" executados="3">'
             $script:ChamadasTodos | Should -Be 1
 
-            Mock Test-IcpInterativo -ModuleName AgentTools { $false }
+            Mock Test-AgentToolsInteractive -ModuleName AgentTools { $false }
             Mock Read-IcpConfirmacaoPasso -ModuleName AgentTools { throw 'nao deveria pausar em modo nao interativo' }
             $rNaoInt = Invoke-IcpTeste { 'x'; 'y' } @{ Step = $true }
             $rNaoInt | Should -Match 'resultado="OK"'
@@ -2182,17 +2182,17 @@ git add -f \
             }
         }
 
-        It 'Format-IcpLinhaLimpa e ConvertTo-IcpLinha preservam SGR na tela, removem CSI não-SGR/OSC, respeitam NO_COLOR e mantêm XML puro' {
+        It 'Format-AgentToolsCleanLine e ConvertTo-IcpLinha preservam SGR na tela, removem CSI não-SGR/OSC, respeitam NO_COLOR e mantêm XML puro' {
             $ncAntes = $env:NO_COLOR
             $origPs = $PSStyle.OutputRendering
             try {
                 $env:NO_COLOR = $null
                 InModuleScope AgentTools {
                     $esc = [char]27
-                    $sgr = Format-IcpLinhaLimpa -Text "${esc}[32mverde${esc}]0;titulo$([char]7)${esc}[2K texto" -PreservarAnsi
+                    $sgr = Format-AgentToolsCleanLine -Text "${esc}[32mverde${esc}]0;titulo$([char]7)${esc}[2K texto" -PreservarAnsi
                     $sgr | Should -BeExactly "${esc}[32mverde texto${esc}[0m"
 
-                    $cr = Format-IcpLinhaLimpa -Text "progresso 50%`r${esc}[32mpronto${esc}[0m" -PreservarAnsi
+                    $cr = Format-AgentToolsCleanLine -Text "progresso 50%`r${esc}[32mpronto${esc}[0m" -PreservarAnsi
                     $cr | Should -BeExactly "${esc}[32mpronto${esc}[0m"
 
                     $corCmd = @(ConvertTo-IcpLinha -Itens @("${esc}[31mfalhou") -Tipos @('dados') -Largura 80 -NativoFalhou $false -PreservarAnsi)
@@ -2200,7 +2200,7 @@ git add -f \
                     $corCmd[0] | Should -BeExactly "${esc}[31mfalhou${esc}[0m"
 
                     $env:NO_COLOR = '1'
-                    Format-IcpLinhaLimpa -Text "${esc}[32msemcor${esc}[0m" -PreservarAnsi | Should -BeExactly 'semcor'
+                    Format-AgentToolsCleanLine -Text "${esc}[32msemcor${esc}[0m" -PreservarAnsi | Should -BeExactly 'semcor'
                 }
             }
             finally {
@@ -2230,7 +2230,7 @@ git add -f \
 
             $ncAntes = $env:NO_COLOR
             $global:IcpCabCor = [System.Collections.Generic.List[string]]::new()
-            Mock Test-IcpInterativo -ModuleName AgentTools { $true }
+            Mock Test-AgentToolsInteractive -ModuleName AgentTools { $true }
             Mock Write-Host -ModuleName AgentTools { $global:IcpCabCor.Add([string]$Object) }
             try {
                 $env:NO_COLOR = $null
@@ -2342,9 +2342,9 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
     [pscustomobject]@{
         Loaded       = Test-AgentToolsToolLoaded -Name 'icp'
         HasCoreLoad  = [bool](Get-Command Import-AgentToolsTool -ErrorAction Ignore)
-        HasCoreMask  = [bool](Get-Command Hide-IcpSegredo -ErrorAction Ignore)
-        HasCoreTheme = [bool](Get-Command Get-IcpTema -ErrorAction Ignore)
-        HasCoreTerm  = [bool](Get-Command Format-IcpLinhaLimpa -ErrorAction Ignore)
+        HasCoreMask  = [bool](Get-Command Hide-AgentToolsSecret -ErrorAction Ignore)
+        HasCoreTheme = [bool](Get-Command Get-AgentToolsTheme -ErrorAction Ignore)
+        HasCoreTerm  = [bool](Get-Command Format-AgentToolsCleanLine -ErrorAction Ignore)
         HasCoreProc  = [bool](Get-Command Initialize-AgentToolsProcessTree -ErrorAction Ignore)
         HasPreVoo    = [bool](Get-Command Test-IcpPreVoo -ErrorAction Ignore)
         HasEngine    = [bool](Get-Command Invoke-IcpEngine -ErrorAction Ignore)
@@ -2367,7 +2367,7 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
     Import-AgentToolsCoreModule -Name 'Masking'
     Import-AgentToolsCoreModule -Name 'Process'
     `$c = 0
-    `$masked = Hide-IcpSegredo -Text 'password=segredomuitoalto' -Contagem ([ref]`$c)
+    `$masked = Hide-AgentToolsSecret -Text 'password=segredomuitoalto' -Contagem ([ref]`$c)
     `$pt = Initialize-AgentToolsProcessTree
     [pscustomobject]@{
         Masked       = `$masked
@@ -2451,7 +2451,7 @@ icp { 'lazy-ok' } -NoClipboard -NoStatus -OutFile '$($outArq.Replace("'", "''"))
             foreach ($priv in 'Import-AgentToolsCoreModule', 'Import-AgentToolsTool', 'Resolve-AgentToolsNativeBin',
                 'Invoke-IcpEngine', 'Invoke-IcpEngineDispatch', 'Initialize-AgentToolsProcessTree',
                 'Get-AgentToolsDescendantMap', 'Get-AgentToolsProcessBaseline', 'Get-AgentToolsNewChild',
-                'Stop-AgentToolsNewChild', 'Restore-AgentToolsConsoleState', 'Hide-IcpAtribuicaoSensivel',
+                'Stop-AgentToolsNewChild', 'Restore-AgentToolsConsoleState', 'Hide-AgentToolsSensitiveAssignment',
                 'New-IcpReportModel', 'Format-IcpReportXml', 'Format-IcpReportJson', 'Format-IcpReportMarkdown',
                 'Write-IcpLogFileExclusive', 'Clear-IcpOldLog') {
                 $exp | Should -Not -Contain $priv
@@ -2606,7 +2606,7 @@ icp { 'lazy-ok' } -NoClipboard -NoStatus -OutFile '$($outArq.Replace("'", "''"))
 
             $ncAntes = $env:NO_COLOR
             $global:IcpAllowedTela = [System.Collections.Generic.List[string]]::new()
-            Mock Test-IcpInterativo -ModuleName AgentTools { $true }
+            Mock Test-AgentToolsInteractive -ModuleName AgentTools { $true }
             Mock Write-Host -ModuleName AgentTools { $global:IcpAllowedTela.Add([string]$Object) }
             try {
                 $env:NO_COLOR = $null
@@ -2642,7 +2642,7 @@ icp { 'lazy-ok' } -NoClipboard -NoStatus -OutFile '$($outArq.Replace("'", "''"))
                 $__res = 'corrompido'
                 $__eng = $null
                 $script:IcpProfundidade = 0
-                $script:IcpSegredos = @()
+                $script:AgentToolsSecretPatterns = @()
                 'depois-1'
                 'gh' + 'p_' + ('A' * 24)
             }
@@ -2652,7 +2652,7 @@ icp { 'lazy-ok' } -NoClipboard -NoStatus -OutFile '$($outArq.Replace("'", "''"))
             $r | Should -Match '\[segredo ocultado: github\]'
             InModuleScope AgentTools {
                 $script:IcpProfundidade | Should -Be 0
-                $script:IcpSegredos.Count | Should -BeGreaterThan 10
+                $script:AgentToolsSecretPatterns.Count | Should -BeGreaterThan 10
             }
 
             $rConst = Invoke-IcpTeste { $__icp_dispatch = $null; 'continuou-depois' } @{ ContinueOnError = $true }
@@ -2893,7 +2893,7 @@ icp { 'lazy-ok' } -NoClipboard -NoStatus -OutFile '$($outArq.Replace("'", "''"))
                 # -Step exibe rótulo do próximo comando e preserva flag 'step' ao escolher [A]:
                 $env:AGENTTOOLS_ICP_COMMENT_LABELS = $null
                 $global:IcpStepTela = [System.Collections.Generic.List[string]]::new()
-                Mock Test-IcpInterativo -ModuleName AgentTools { $true }
+                Mock Test-AgentToolsInteractive -ModuleName AgentTools { $true }
                 Mock Write-Host -ModuleName AgentTools { $global:IcpStepTela.Add([string]$Object) }
                 Mock Read-IcpConfirmacaoPasso -ModuleName AgentTools {
                     $global:IcpStepProximoRotulo = $ProximoRotulo
@@ -2992,7 +2992,7 @@ icp { 'lazy-ok' } -NoClipboard -NoStatus -OutFile '$($outArq.Replace("'", "''"))
             Get-Linhas $rFallback | Should -Contain 'cap-ok'
 
             # Modo interativo simulado captura erro não-terminante em $global:Error e marca flags/interativo:
-            Mock Test-IcpInterativo -ModuleName AgentTools { $true }
+            Mock Test-AgentToolsInteractive -ModuleName AgentTools { $true }
             Mock Out-Host -ModuleName AgentTools { }
             $rInt = Invoke-IcpTeste ([scriptblock]::Create("Write-Output 'inter-1'`n#* interactive: Limpando item`nWrite-Error 'falha-interativa'")) @{ NoStatus = $true }
             $rInt | Should -Match 'flags="interactive"'
@@ -3084,7 +3084,7 @@ icp -Stdout -NoStatus {
         It 'novas funções auxiliares da 1.1 permanecem privadas' {
             $exp = @((Get-Module AgentTools).ExportedFunctions.Keys)
             $exp.Count | Should -Be 2
-            foreach ($priv in 'Test-IcpAtribuicaoValorSegredo', 'Get-IcpStatementMeta', 'Test-IcpInterativoDireto',
+            foreach ($priv in 'Test-AgentToolsSecretAssignmentValue', 'Get-IcpStatementMeta', 'Test-IcpInterativoDireto',
                 'Format-IcpYamlScalar', 'Add-IcpYamlBlock', 'Format-IcpReportYaml',
                 'Format-IcpTomlString', 'Format-IcpTomlMultilineString', 'Format-IcpReportToml',
                 'Format-IcpMinimalStructuredReport', 'ConvertTo-IcpCommandOutput', 'Complete-IcpReportDelivery') {

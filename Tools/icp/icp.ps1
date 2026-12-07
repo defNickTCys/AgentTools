@@ -35,8 +35,8 @@ function icp {
         forma limpa sem poluir o relatório externo nem a área de transferência
         ('icp -Help' segue permitido).
       • Linha de status ao vivo: DEC Mode 2026 zero-flicker, tema gruvbox padrão com
-        OK/Falha herdados do terminal (AGENTTOOLS_ICP_THEME = gruvbox|terminal|gruvbox-puro,
-        AGENTTOOLS_ICP_COLORS para overrides e NO_COLOR suportado), barra fina e alerta 8s.
+        OK/Falha herdados do terminal (AGENTTOOLS_THEME = gruvbox|terminal|gruvbox-puro,
+        AGENTTOOLS_COLORS para overrides e NO_COLOR suportado), barra fina e alerta 8s.
       • Saída e comandos na tela mantêm cores nativas do terminal (desative a injeção
         forçada de cor em nativos via AGENTTOOLS_ICP_NOFORCECOLOR=1); o relatório
         permanece puro no contrato versao="2" (Tools/icp/Contracts/REPORT_CONTRACT.md)
