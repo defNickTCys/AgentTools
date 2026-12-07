@@ -148,10 +148,10 @@ function ConvertTo-IcpLinha {
         $prefixo = if ($tipo -eq 'erro' -or ($tipo -eq 'nativo' -and $NativoFalhou)) { '[ERRO] ' } else { '' }
         $linhas = @(
             if ($usarAnsi) {
-                $texto -split '\r?\n' | ForEach-Object { Format-IcpLinhaLimpa -Text $_ -PreservarAnsi }
+                $texto -split '\r?\n' | ForEach-Object { Format-AgentToolsCleanLine -Text $_ -PreservarAnsi }
             }
             else {
-                (Remove-Ansi -Text $texto) -split '\r?\n' | ForEach-Object { Format-IcpLinhaLimpa -Text $_ }
+                (Remove-Ansi -Text $texto) -split '\r?\n' | ForEach-Object { Format-AgentToolsCleanLine -Text $_ }
             }
         )
         # Out-String põe linhas vazias nas bordas; corta só nas bordas do grupo.
@@ -221,7 +221,7 @@ function Get-IcpRedirecionamento {
             $truncRedir = $false
             if ($Tail -gt 0) {
                 foreach ($l in @(Get-Content -LiteralPath $caminho -Tail $Tail -ErrorAction Stop)) {
-                    $lLimpa = Format-IcpLinhaLimpa -Text $l
+                    $lLimpa = Format-AgentToolsCleanLine -Text $l
                     $restante = $orcamento - $usado
                     if ($restante -le 0) {
                         $truncRedir = $true

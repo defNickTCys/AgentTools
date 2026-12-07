@@ -4,6 +4,12 @@
     return ("$ns.IcpStatusBar" -as [type])
 }
 
+function Get-IcpStatusBarPalette {
+    # Extrai as 7 cores ordenadas para AgentTools.IcpStatusBar a partir do tema ativo (Core/Theme).
+    $t = Get-AgentToolsTheme
+    return [string[]]@($t.Petroleo, $t.PetroleoClaro, $t.Pedra, $t.Creme, $t.Ambar, $t.Laranja, $t.Terracota)
+}
+
 function Initialize-IcpStatusBar {
     # Compila helper C# versionado para barra de status DEC 2026, ligado via delegates ao ProcessTree.
     if (-not (Initialize-AgentToolsProcessTree)) { return $false }
@@ -599,7 +605,7 @@ function Show-IcpDemo {
     param()
     $temBar = Initialize-IcpStatusBar
     $barType = if ($temBar) { Get-IcpStatusBarType } else { $null }
-    $interativo = Test-IcpInterativo
+    $interativo = Test-AgentToolsInteractive
     if (-not $interativo) {
         Write-Host 'AgentTools icp -Demo (modo não interativo: saída estática)'
         if ($null -ne $barType) {
@@ -621,8 +627,8 @@ function Show-IcpDemo {
     $w = try { [Console]::WindowWidth } catch { 120 }
     if ($w -lt 40) { $w = 120 }
     Write-Host ''
-    Write-Host "$(Format-IcpCor '╭─' 'Petroleo') $(Format-IcpCor 'icp' 'Ambar' -Negrito) $(Format-IcpCor '· demonstração animada (sem comandos reais · sem clipboard)' 'Neutro')"
-    Write-Host "$(Format-IcpCor '│ ' 'Pedra')$(Format-IcpCor '[1/3]' 'Neutro') $(Format-IcpCor '✓ OK' 'Oliva' -Negrito) $(Format-IcpComandoColorido -Texto 'git status --short') $(Format-IcpCor '(142 ms)' 'Pedra')"
+    Write-Host "$(Format-AgentToolsColor '╭─' 'Petroleo') $(Format-AgentToolsColor 'icp' 'Ambar' -Negrito) $(Format-AgentToolsColor '· demonstração animada (sem comandos reais · sem clipboard)' 'Neutro')"
+    Write-Host "$(Format-AgentToolsColor '│ ' 'Pedra')$(Format-AgentToolsColor '[1/3]' 'Neutro') $(Format-AgentToolsColor '✓ OK' 'Oliva' -Negrito) $(Format-IcpComandoColorido -Texto 'git status --short') $(Format-AgentToolsColor '(142 ms)' 'Pedra')"
 
     try {
         $frame = 0
@@ -643,8 +649,8 @@ function Show-IcpDemo {
             Start-Sleep -Milliseconds 90
         }
         [Console]::Write($barType::BuildClearSequence())
-        Write-Host "$(Format-IcpCor '│ ' 'Pedra')$(Format-IcpCor '[2/3]' 'Neutro') $(Format-IcpCor '✓ OK' 'Oliva' -Negrito) $(Format-IcpComandoColorido -Texto 'dotnet test --no-build') $(Format-IcpCor '(9.9s)' 'Pedra')"
-        Write-Host "$(Format-IcpCor '│ ' 'Pedra')  $(Format-IcpCor '[SILENCIOSO] +1 erro(s) silencioso(s) registrado(s) em $global:Error' 'Laranja')"
+        Write-Host "$(Format-AgentToolsColor '│ ' 'Pedra')$(Format-AgentToolsColor '[2/3]' 'Neutro') $(Format-AgentToolsColor '✓ OK' 'Oliva' -Negrito) $(Format-IcpComandoColorido -Texto 'dotnet test --no-build') $(Format-AgentToolsColor '(9.9s)' 'Pedra')"
+        Write-Host "$(Format-AgentToolsColor '│ ' 'Pedra')  $(Format-AgentToolsColor '[SILENCIOSO] +1 erro(s) silencioso(s) registrado(s) em $global:Error' 'Laranja')"
 
         for ($i = 0; $i -lt 11; $i++) {
             $sec = 0.1 + ($i * 0.09)
@@ -655,7 +661,7 @@ function Show-IcpDemo {
             Start-Sleep -Milliseconds 90
         }
         [Console]::Write($barType::BuildClearSequence())
-        Write-Host "$(Format-IcpCor '│ ' 'Pedra')$(Format-IcpCor '[3/3]' 'Neutro') $(Format-IcpCor '✓ OK' 'Oliva' -Negrito) $(Format-IcpComandoColorido -Texto 'Invoke-Pester -Path Tests') $(Format-IcpCor '(1.0s)' 'Pedra')"
+        Write-Host "$(Format-AgentToolsColor '│ ' 'Pedra')$(Format-AgentToolsColor '[3/3]' 'Neutro') $(Format-AgentToolsColor '✓ OK' 'Oliva' -Negrito) $(Format-IcpComandoColorido -Texto 'Invoke-Pester -Path Tests') $(Format-AgentToolsColor '(1.0s)' 'Pedra')"
     }
     finally {
         if ($null -ne $barType) {
@@ -665,6 +671,6 @@ function Show-IcpDemo {
             try { [Console]::Write("`e[?25h") } catch { $null = $_ }
         }
     }
-    Write-Host "$(Format-IcpCor '╰─' 'Petroleo') $(Format-IcpCor '✓ Resultado: OK' 'Oliva' -Negrito) $(Format-IcpCor '(11.0s · demonstração · clipboard intacto)' 'Neutro')"
+    Write-Host "$(Format-AgentToolsColor '╰─' 'Petroleo') $(Format-AgentToolsColor '✓ Resultado: OK' 'Oliva' -Negrito) $(Format-AgentToolsColor '(11.0s · demonstração · clipboard intacto)' 'Neutro')"
     Write-Host ''
 }
