@@ -331,6 +331,26 @@ Describe 'ai-usage' {
             $erro[0].Exception.Message | Should -Not -Match ('z' * 10)
         }
 
+        It 'com -ErrorAction Stop, chaves que diferem só por maiúsculas geram um único erro' {
+            Mock Resolve-AiUsageBarCommand -ModuleName AgentTools { 'ai-usagebar-mock.exe' }
+            Mock Get-AiUsageBarPayload -ModuleName AgentTools {
+                [pscustomobject]@{ ExitCode = 0; Stdout = '{"a":1,"A":2}'; Stderr = '' }
+            }
+            $mensagem = $null
+            try { Get-AiUsage -ErrorAction Stop }
+            catch { $mensagem = $_.Exception.Message }
+            [regex]::Matches($mensagem, 'não é JSON válido').Count | Should -Be 1
+        }
+
+        It 'chave repetida descartada pelo ConvertFrom-Json não invalida o payload' {
+            Mock Resolve-AiUsageBarCommand -ModuleName AgentTools { 'ai-usagebar-mock.exe' }
+            Mock Get-AiUsageBarPayload -ModuleName AgentTools {
+                $json = '{"schema_version":1,"metadata":{"a":1,"A":2},"metadata":{},"entries":[]}'
+                [pscustomobject]@{ ExitCode = 0; Stdout = $json; Stderr = '' }
+            }
+            Get-AiUsage -ErrorAction Stop | Should -BeExactly '(nenhuma conta)'
+        }
+
         It 'chaves que diferem só por maiúsculas não vazam em saída, -ErrorVariable nem $Error' {
             Mock Resolve-AiUsageBarCommand -ModuleName AgentTools { 'ai-usagebar-mock.exe' }
             $tokenFalso = 'gh' + 'p_' + ('z' * 30)

@@ -556,6 +556,15 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
                     finally {
                         [void]$script:AgentToolsCoreModules.Add('Masking')
                     }
+                    # Masking marcado como carregado, mas sem a função interna: a global não vale.
+                    try {
+                        Remove-Item Function:\Hide-IcpSegredo -ErrorAction Stop
+                        Format-AiUsageSafeText -Text $token | Should -BeExactly '[segredo ocultado: mascara-indisponivel]'
+                    }
+                    finally {
+                        [void]$script:AgentToolsCoreModules.Remove('Masking')
+                        Import-AgentToolsCoreModule -Name 'Masking'
+                    }
                 }
             }
             finally {

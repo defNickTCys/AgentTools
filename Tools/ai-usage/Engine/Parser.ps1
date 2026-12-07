@@ -282,10 +282,11 @@ function Format-AiUsageSafeText {
     )
     if ([string]::IsNullOrWhiteSpace($Text)) { return '' }
     $limpo = ($Text -replace '\s+', ' ').Trim()
-    # Só confia no Hide-IcpSegredo do próprio módulo: sem Masking carregado, uma função global
-    # homônima não vale; -CommandType Function ignora aliases homônimos.
+    # Só confia no Hide-IcpSegredo do próprio módulo (a origem é conferida, então função global
+    # homônima não vale); -CommandType Function ignora aliases homônimos.
     $mascarar = Get-Command -Name 'Hide-IcpSegredo' -CommandType Function -ErrorAction Ignore
-    if (-not $script:AgentToolsCoreModules.Contains('Masking') -or -not $mascarar) {
+    if (-not $script:AgentToolsCoreModules.Contains('Masking') -or -not $mascarar -or
+        -not [object]::ReferenceEquals($mascarar.ScriptBlock.Module, $ExecutionContext.SessionState.Module)) {
         return '[segredo ocultado: mascara-indisponivel]'
     }
     try {
