@@ -18,14 +18,236 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Higiene do repositório: segredos, links de Markdown e decisão de escopo
+  # (o job de validação usa Windows apenas quando o PR toca código/contratos).
+  hygiene:
+    name: Hygiene (secrets, links, scope)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      run_windows: ${{ steps.scope.outputs.run_windows }}
+
+    steps:
+      - name: Checkout repository (histórico completo, sem credenciais persistidas)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan secrets with Gitleaks (v8.30.1, SHA-256 conferido)
+        run: |
+          set -euo pipefail
+          # Baixa o binário para $RUNNER_TEMP (fora do workspace) e confere o SHA-256 antes de usar.
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          (
+            cd "$RUNNER_TEMP"
+            # Formato exigido pelo sha256sum: '<hash>  <arquivo>' (dois espaços).
+            sha256sum -c - <<< '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz'
+          )
+          # Extrai apenas o binário 'gitleaks' e varre o histórico git completo.
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --verbose .
+
+      - name: Check relative Markdown links (offline)
+        run: |
+          set -euo pipefail
+          # Verificação offline de links/imagens relativos em todos os .md rastreados,
+          # sem dependências externas: apenas python3 + git.
+          python3 - <<'PY'
+          import posixpath
+          import re
+          import subprocess
+          import sys
+          import urllib.parse
+
+          CERCA_ABERTURA = re.compile(r'^ {0,3}(`{3,}|~{3,})')
+          CERCA_FECHAMENTO = re.compile(r'^ {0,3}(`{3,}|~{3,})\s*$')
+          LINK_INLINE = re.compile(
+              r'\]\(\s*(?:<([^<>]*)>|([^()\s]+))'
+              r'(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^()]*\)))?'
+              r'\s*\)'
+          )
+          DEF_REFERENCIA = re.compile(
+              r'^ {0,3}\[[^\]]+\]:\s*(?:<([^<>]*)>|([^()\s]+))'
+              r'(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^()]*\)))?\s*$'
+          )
+          ATRIBUTO_HTML = re.compile(r'\b(?:src|href)\s*=\s*"([^"]*)"')
+          ESQUEMA = re.compile(r'^[A-Za-z][A-Za-z0-9+.\-]*:')
+
+
+          def remover_codigo_inline(linha):
+              anterior = None
+              while anterior != linha:
+                  anterior = linha
+                  linha = re.sub(r'`+[^`]*`+', '', linha, count=1)
+              return linha
+
+
+          def extrair_alvo(match):
+              return match.group(1) if match.group(1) is not None else match.group(2)
+
+
+          def listar_git(*args):
+              proc = subprocess.run(['git', *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+              if proc.returncode != 0:
+                  sys.stderr.write(proc.stderr.decode('utf-8', 'replace'))
+                  sys.exit(1)
+              return proc.stdout.decode('utf-8', 'surrogateescape').split('\0')
+
+          arquivos_md = [p for p in listar_git('ls-files', '-z', '*.md') if p]
+          if not arquivos_md:
+              sys.stderr.write('Nenhum arquivo .md rastreado encontrado.\n')
+              sys.exit(1)
+
+          # Conjuntos de referência: arquivos rastreados e diretórios pais de arquivos rastreados.
+          rastreados = set()
+          diretorios = set()
+          for p in listar_git('ls-files', '-z'):
+              if not p:
+                  continue
+              rastreados.add(p)
+              partes = p.split('/')
+              for i in range(1, len(partes)):
+                  diretorios.add('/'.join(partes[:i]))
+
+          # Coleta de alvos (fora de cercas de código e de spans de código inline).
+          candidatos = []  # (arquivo, linha, alvo bruto)
+          for caminho in arquivos_md:
+              with open(caminho, 'rb') as fh:
+                  conteudo = fh.read().decode('utf-8', 'replace')
+              fence = None  # (caractere, comprimento) da cerca aberta
+              for numero, linha in enumerate(conteudo.splitlines(), 1):
+                  if fence is None:
+                      abertura = CERCA_ABERTURA.match(linha)
+                      if abertura:
+                          fence = (abertura.group(1)[0], len(abertura.group(1)))
+                          continue
+                      util = remover_codigo_inline(linha)
+                      for m in LINK_INLINE.finditer(util):
+                          candidatos.append((caminho, numero, extrair_alvo(m)))
+                      for m in ATRIBUTO_HTML.finditer(util):
+                          candidatos.append((caminho, numero, m.group(1)))
+                      m = DEF_REFERENCIA.match(util)
+                      if m:
+                          candidatos.append((caminho, numero, extrair_alvo(m)))
+                  else:
+                      fechamento = CERCA_FECHAMENTO.match(linha)
+                      if (fechamento
+                              and fechamento.group(1)[0] == fence[0]
+                              and len(fechamento.group(1)) >= fence[1]):
+                          fence = None
+
+          # Validação: esquemas externos e âncoras puras são ignorados;
+          # alvos relativos devem existir entre os arquivos rastreados.
+          quebrados = []
+          verificados = 0
+          for caminho, numero, alvo in candidatos:
+              if not alvo:
+                  continue
+              if ESQUEMA.match(alvo) or alvo.startswith('//') or alvo.startswith('#'):
+                  continue
+              limpo = re.split(r'[?#]', alvo, maxsplit=1)[0]
+              limpo = urllib.parse.unquote(limpo)
+              limpo = limpo.replace('\\', '/')
+              if not limpo:
+                  continue
+              if limpo.startswith('/'):
+                  relativo = posixpath.normpath(limpo.lstrip('/'))
+              else:
+                  relativo = posixpath.normpath(
+                      posixpath.join(posixpath.dirname(caminho), limpo))
+              if relativo in ('', '.'):
+                  continue  # raiz do repositório / pasta do próprio arquivo: sempre existe
+              if relativo == '..' or relativo.startswith('../'):
+                  quebrados.append((caminho, numero, alvo))
+                  continue
+              verificados += 1
+              if relativo not in rastreados and relativo not in diretorios:
+                  quebrados.append((caminho, numero, alvo))
+
+          if quebrados:
+              for caminho, numero, alvo in sorted(quebrados):
+                  print(f'{caminho}:{numero}: {alvo}')
+              sys.stderr.write(
+                  f'Links Markdown relativos quebrados: {len(quebrados)} '
+                  f'(alvos relativos verificados: {verificados}).\n')
+              sys.exit(1)
+
+          print(f'Links Markdown relativos OK: {verificados} alvo(s) relativo(s) '
+                f'verificado(s), 0 quebrado(s).')
+          PY
+
+      - name: Decide runner scope for the validate job
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          run_windows=true
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            files="$(git -c core.quotePath=true diff --no-renames --name-only HEAD^1 HEAD)"
+            echo "Arquivos alterados no PR (HEAD^1 -> HEAD):"
+            echo "$files"
+            if [ -n "$files" ]; then
+              # Mudanças em Tools/icp/Contracts/** sempre exigem Windows:
+              # um teste Pester lê o REPORT_CONTRACT.md.
+              crc=0
+              grep -q '^Tools/icp/Contracts/' <<<"$files" || crc=$?
+              if [ "$crc" -eq 0 ]; then
+                echo "Mudança(s) em Tools/icp/Contracts/ detectada(s) -> run_windows=true"
+              else
+                # Documentação = *.md, LICENSE, docs/** (Contracts já foi tratado acima).
+                # Código de saída do grep tratado explicitamente:
+                #   1 = nenhuma linha não-documentação (só docs) -> pode pular o Windows;
+                #   0 = há arquivo não-documentação; 2 = erro no grep -> mantém true (fail-closed).
+                grc=0
+                grep -Ev '\.md$|^LICENSE$|^docs/' <<<"$files" || grc=$?
+                case "$grc" in
+                  1)
+                    run_windows=false
+                    echo "PR só de documentação -> run_windows=false"
+                    ;;
+                  0)
+                    echo "Há arquivo(s) não-documentação no PR -> run_windows=true"
+                    ;;
+                  *)
+                    echo "grep retornou código inesperado ($grc) -> fail-closed: run_windows=true"
+                    ;;
+                esac
+              fi
+            else
+              echo "Lista de arquivos vazia -> run_windows=true"
+            fi
+          else
+            echo "Evento '$EVENT_NAME' não é pull_request -> run_windows=true"
+          fi
+          echo "run_windows=$run_windows"
+          echo "run_windows=$run_windows" >> "$GITHUB_OUTPUT"
+
+  # Check obrigatório da proteção de branch: 'Validate PowerShell Module'.
+  # needs + always(): se a higiene falhar, este job roda mesmo assim e falha
+  # explicitamente (um check 'skipped' contaria como sucesso na proteção).
   validate:
     name: Validate PowerShell Module
-    runs-on: windows-latest
+    needs: hygiene
+    if: ${{ always() }}
+    runs-on: ${{ needs.hygiene.result == 'success' && needs.hygiene.outputs.run_windows != 'false' && 'windows-latest' || 'ubuntu-latest' }}
     defaults:
       run:
         shell: pwsh
 
     steps:
+      - name: Fail closed when hygiene did not succeed
+        if: needs.hygiene.result != 'success'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Host "::error::O job 'hygiene' não foi concluído com sucesso; o check obrigatório 'Validate PowerShell Module' falha de forma explícita (fail-closed)."
+          exit 1
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,6 +299,7 @@ jobs:
           Write-Host "BOM/CRLF/LF OK ($($psFiles.Count) arquivos .ps*1 verificados)."
 
       - name: Install pinned Pester and PSScriptAnalyzer
+        if: needs.hygiene.outputs.run_windows != 'false'
         run: |
           $ErrorActionPreference = 'Stop'
           Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
@@ -88,6 +311,7 @@ jobs:
           }
 
       - name: Validate AgentTools manifest
+        if: needs.hygiene.outputs.run_windows != 'false'
         run: |
           $ErrorActionPreference = 'Stop'
           $psd = Import-PowerShellDataFile -LiteralPath 'AgentTools.psd1'
@@ -105,6 +329,7 @@ jobs:
           Write-Host "Manifest OK: $($m.Version) (PS >= $($m.PowerShellVersion)) | Exports: $($exports -join ', ')"
 
       - name: Run PSScriptAnalyzer across all rules
+        if: needs.hygiene.outputs.run_windows != 'false'
         run: |
           $ErrorActionPreference = 'Stop'
           Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Force
@@ -135,6 +360,7 @@ jobs:
           Write-Host "PSScriptAnalyzer OK: 0 achados ($($rules.Count) regras x $($files.Count) arquivos)."
 
       - name: Run Pester unit suite (clean process)
+        if: needs.hygiene.outputs.run_windows != 'false'
         run: |
           $ErrorActionPreference = 'Stop'
           pwsh -NoProfile -NoLogo -Command {
