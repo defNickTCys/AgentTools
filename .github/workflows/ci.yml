@@ -100,11 +100,11 @@ jobs:
           }
           $exports = @($m.ExportedFunctions.Keys)
           $exportsEsperadas = @('icp', 'Get-AiUsage')
-          if (($exports | Sort-Object) -join ',' -ne ($exportsEsperadas | Sort-Object) -join ',') {
+          if ((($exports | Sort-Object) -join ',') -ne (($exportsEsperadas | Sort-Object) -join ',')) {
             throw "Exportações de funções inesperadas no manifesto: $($exports -join ', ')"
           }
           $alias = @($m.ExportedAliases.Keys)
-          if (($alias | Sort-Object) -join ',' -ne 'aiu') {
+          if ((($alias | Sort-Object) -join ',') -ne 'aiu') {
             throw "Exportações de aliases inesperadas no manifesto: $($alias -join ', ')"
           }
           Write-Host "Manifest OK: $($m.Version) (PS >= $($m.PowerShellVersion)) | Exports: $($exports -join ', ') | Aliases: $($alias -join ', ')"
