@@ -50,7 +50,11 @@ jobs:
           )
           # Extrai apenas o binário 'gitleaks' e varre o histórico git completo.
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
-          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --verbose .
+          # Varre um espelho sem árvore de trabalho, a partir de $RUNNER_TEMP, para que
+          # .gitleaks.toml, .gitleaksignore e 'gitleaks:allow' do PR não reduzam a cobertura.
+          git clone --quiet --mirror . "$RUNNER_TEMP/scan.git"
+          cd "$RUNNER_TEMP"
+          ./gitleaks git --ignore-gitleaks-allow --redact --no-banner --verbose scan.git
 
       - name: Check relative Markdown links (offline)
         run: |
@@ -67,12 +71,12 @@ jobs:
           CERCA_ABERTURA = re.compile(r'^ {0,3}(`{3,}|~{3,})')
           CERCA_FECHAMENTO = re.compile(r'^ {0,3}(`{3,}|~{3,})\s*$')
           LINK_INLINE = re.compile(
-              r'\]\(\s*(?:<([^<>]*)>|([^()\s]+))'
+              r'\]\(\s*(?:<([^<>]*)>|((?:[^()\s]|\((?:[^()\s]|\([^()\s]*\))*\))+))'
               r'(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^()]*\)))?'
               r'\s*\)'
           )
           DEF_REFERENCIA = re.compile(
-              r'^ {0,3}\[[^\]]+\]:\s*(?:<([^<>]*)>|([^()\s]+))'
+              r'^ {0,3}\[[^\]]+\]:\s*(?:<([^<>]*)>|(\S+))'
               r'(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^()]*\)))?\s*$'
           )
           ATRIBUTO_HTML = re.compile(r'\b(?:src|href)\s*=\s*"([^"]*)"')
@@ -189,7 +193,7 @@ jobs:
           set -euo pipefail
           run_windows=true
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            files="$(git -c core.quotePath=true diff --no-renames --name-only HEAD^1 HEAD)"
+            files="$(git -c core.quotePath=false diff --no-renames --name-only HEAD^1 HEAD)"
             echo "Arquivos alterados no PR (HEAD^1 -> HEAD):"
             echo "$files"
             if [ -n "$files" ]; then
@@ -200,12 +204,12 @@ jobs:
               if [ "$crc" -eq 0 ]; then
                 echo "Mudança(s) em Tools/icp/Contracts/ detectada(s) -> run_windows=true"
               else
-                # Documentação = *.md, LICENSE, docs/** (Contracts já foi tratado acima).
+                # Documentação = *.md, LICENSE e imagens em docs/ (Contracts já foi tratado acima).
                 # Código de saída do grep tratado explicitamente:
                 #   1 = nenhuma linha não-documentação (só docs) -> pode pular o Windows;
                 #   0 = há arquivo não-documentação; 2 = erro no grep -> mantém true (fail-closed).
                 grc=0
-                grep -Ev '\.md$|^LICENSE$|^docs/' <<<"$files" || grc=$?
+                grep -Ev '\.md$|^LICENSE$|^docs/.*\.(svg|png|jpe?g|gif|webp)$' <<<"$files" || grc=$?
                 case "$grc" in
                   1)
                     run_windows=false
