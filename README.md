@@ -12,7 +12,7 @@
 
 # AgentTools
 
-AgentTools é um módulo para PowerShell 7.2+ no Windows 11 que reúne utilitários de terminal pensados para operadores e para agentes de IA. Cada ferramenta é isolada e carregada apenas quando é usada. Hoje o módulo exporta o comando `icp`.
+AgentTools é um módulo para PowerShell 7.2+ no Windows 11 que reúne utilitários de terminal pensados para operadores e para agentes de IA. Cada ferramenta é isolada e carregada apenas quando é usada. Hoje o módulo exporta os comandos `icp` e `Get-AiUsage` (alias `aiu`).
 
 ## Visão do módulo
 
@@ -27,6 +27,7 @@ O módulo é macro: um núcleo compartilhado e ferramentas independentes.
 | Ferramenta | Comando | O que faz | Documentação |
 |---|---|---|---|
 | `icp` | `icp { ... }` | Executa cada comando de um bloco uma vez, em sequência e em escopo isolado, para na primeira falha e gera um relatório estruturado `versao="2"` em XML, JSON, Markdown, YAML ou TOML. | [Guia do `icp`](Tools/icp/README.md) · [Contrato do relatório](Tools/icp/Contracts/REPORT_CONTRACT.md) · [Skill para agentes](skills/icp/SKILL.md) |
+| `ai-usage` | `aiu` / `Get-AiUsage` | Executa `ai-usagebar usage --json` e resume as cotas de uso de IA (janelas de reset, usado/restante, pacing e créditos) em formato compacto de menos de 1.000 caracteres, pronto para terminal, `icp` e clipboard. | [Guia do `ai-usage`](Tools/ai-usage/README.md) |
 
 ## Requisitos
 
@@ -64,9 +65,11 @@ Import-Module AgentTools
 icp { Get-Location; Get-ChildItem -Name }
 icp -Format json -OutFile .\relatorio.json { Get-Location }
 icp -Help -Full
+aiu
+aiu -Format json -Provider antigravity
 ```
 
-A referência completa de parâmetros, variáveis de ambiente e exemplos está no [guia do `icp`](Tools/icp/README.md).
+A referência completa de parâmetros, variáveis de ambiente e exemplos está no [guia do `icp`](Tools/icp/README.md) e no [guia do `ai-usage`](Tools/ai-usage/README.md).
 
 ## Skills para agentes de IA
 
@@ -76,9 +79,9 @@ Ela pode ser instalada com `npx skills add defNickTCys/AgentTools` ou vinculada 
 
 ## Arquitetura
 
-- `AgentTools.psd1` declara os metadados do módulo e exporta `icp`. `AgentTools.psm1` carrega o núcleo e o ponto de entrada da ferramenta.
+- `AgentTools.psd1` declara os metadados do módulo e exporta `icp` e `Get-AiUsage`. `AgentTools.psm1` carrega o núcleo e os pontos de entrada das ferramentas.
 - `Core/` reúne carregamento, ocultação de segredos, temas, controle do terminal e inspeção de processos.
-- `Tools/<nome>/` contém as ferramentas isoladas. O motor de `icp` é carregado na primeira chamada que precisa dele.
+- `Tools/<nome>/` contém as ferramentas isoladas. Os motores de `icp` e de `ai-usage` são carregados na primeira chamada que precisa deles.
 - `skills/` guarda as *skills* para agentes de IA.
 - `Tests/` reúne os testes Pester.
 

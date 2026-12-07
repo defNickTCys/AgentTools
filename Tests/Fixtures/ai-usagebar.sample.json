@@ -1,0 +1,397 @@
+{
+  "schema_version": 1,
+  "primary": "anthropic",
+  "entries": [
+    {
+      "id": "anthropic",
+      "brand": "anthropic",
+      "name": "anthropic",
+      "display_name": "Claude",
+      "short_name": "cld",
+      "icon": "claude",
+      "plan": "Claude Pro",
+      "status": "ready",
+      "stale": false,
+      "error": null,
+      "fetched_at": "2026-12-07T17:25:10Z",
+      "metrics": [
+        {
+          "label": "Session (5h)",
+          "value": "6%",
+          "percent": 6,
+          "headline": "percent",
+          "severity": "low",
+          "detail": "Resets in 1h 54m · 61% elapsed · 55pts under",
+          "reset_at": "2026-12-07T19:20:00Z",
+          "window_secs": 18000
+        },
+        {
+          "label": "Weekly (7d)",
+          "value": "41%",
+          "percent": 41,
+          "headline": "percent",
+          "severity": "medium",
+          "detail": "Resets in 3d 2h · 9% elapsed · 112pts under",
+          "reset_at": "2026-12-10T19:25:10Z",
+          "window_secs": 604800
+        }
+      ],
+      "reset_credits": {
+        "available": 2,
+        "credits": [
+          { "title": "Free limit reset", "expires_at": "2026-12-16T04:59:00Z" },
+          { "title": "Free limit reset", "expires_at": "2026-12-23T04:59:00Z" }
+        ]
+      },
+      "sections": [
+        {
+          "kind": "usage_bars",
+          "title": "Uso recente",
+          "items": [
+            { "label": "Session (5h)", "value": "6%", "percent": 6, "severity": "low", "detail": "Resets in 1h 54m · 61% elapsed · 55pts under" },
+            { "label": "Weekly (7d)", "value": "41%", "percent": 41, "severity": "medium", "detail": "Resets in 3d 2h · 9% elapsed · 112pts under" },
+            { "label": "Monthly (30d)", "value": "12%", "percent": 12, "severity": "low", "detail": "Resets in 19d 6h · 38% elapsed · 26pts over" }
+          ]
+        },
+        {
+          "kind": "limits",
+          "title": "Limitos do plano",
+          "rows": [
+            { "label": "Mensagens por sessão", "value": "45", "limit": "45", "help": "Reinicia junto com a janela de 5 horas." },
+            { "label": "Tamanho máximo de contexto", "value": "200k tokens", "limit": "200k tokens", "help": "Aplicado por requisição." },
+            { "label": "Modelos disponíveis", "value": "3", "limit": "-", "help": "Lista definida pela assinatura vigente." }
+          ]
+        },
+        {
+          "kind": "text",
+          "title": "Observações",
+          "paragraphs": [
+            "O uso é contabilizado por janelas deslizantes: 5 horas, 7 dias e 30 dias.",
+            "Créditos de reset gratuitos são acumulados semanalmente e expiram se não forem usados.",
+            "Os valores exibidos são aproximados e refletem a última leitura bem-sucedida."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "openai",
+      "brand": "openai",
+      "name": "openai",
+      "display_name": "OpenAI Codex",
+      "short_name": "codex",
+      "icon": "openai",
+      "plan": "Codex Pro",
+      "status": "ready",
+      "stale": false,
+      "error": null,
+      "fetched_at": "2026-12-07T17:25:10Z",
+      "metrics": [
+        {
+          "label": "Codex 5h",
+          "value": "23%",
+          "percent": 23,
+          "headline": "percent",
+          "severity": "low",
+          "detail": "Resets in 2h 08m · 45% elapsed · 30pts under",
+          "reset_at": "2026-12-07T19:33:10Z",
+          "window_secs": 18000
+        },
+        {
+          "label": "Codex weekly",
+          "value": "64%",
+          "percent": 64,
+          "headline": "percent",
+          "severity": "high",
+          "detail": "Resets in 2d 18h · 71% elapsed · 8pts over",
+          "reset_at": "2026-12-10T11:25:10Z",
+          "window_secs": 604800
+        }
+      ],
+      "reset_credits": {
+        "available": 1,
+        "credits": [
+          { "title": "Full reset (Weekly + 5 hr)", "expires_at": "2026-12-26T05:49:23Z" }
+        ]
+      },
+      "sections": [
+        {
+          "kind": "usage_bars",
+          "title": "Uso recente",
+          "items": [
+            { "label": "Session (5h)", "value": "23%", "percent": 23, "severity": "low", "detail": "Resets in 2h 08m · 45% elapsed · 30pts under" },
+            { "label": "Weekly (7d)", "value": "64%", "percent": 64, "severity": "high", "detail": "Resets in 2d 18h · 71% elapsed · 8pts over" },
+            { "label": "Monthly (30d)", "value": "9%", "percent": 9, "severity": "low", "detail": "" }
+          ]
+        },
+        {
+          "kind": "limits",
+          "title": "Limitos do plano",
+          "rows": [
+            { "label": "Requisições por minuto", "value": "60", "limit": "60", "help": "Limitação aplicada por token de API." },
+            { "label": "Upload por requisição", "value": "25 MB", "limit": "25 MB", "help": "Arquivos maiores exigem divisão." },
+            { "label": "Retenção de logs", "value": "30 dias", "limit": "-", "help": "Configurável no painel da organização." }
+          ]
+        },
+        {
+          "kind": "text",
+          "title": "Observações",
+          "paragraphs": [
+            "Janelas deslizantes de 5 horas, 7 dias e 30 dias compõem o painel de ritmo.",
+            "Quando o ritmo fica acima da meta, recomenda-se reduzir lotes paralelos.",
+            "Nenhum crédito de reset gratuito está disponível nesta conta."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "opencode-go",
+      "brand": "opencode",
+      "name": "opencode-go",
+      "display_name": "OpenCode Go",
+      "short_name": "ocg",
+      "icon": "opencode",
+      "plan": "Go Flash",
+      "status": "ready",
+      "stale": false,
+      "error": null,
+      "fetched_at": "2026-12-07T17:25:10Z",
+      "metrics": [
+        {
+          "label": "Rolling (5h)",
+          "value": "88%",
+          "percent": 88,
+          "headline": "percent",
+          "severity": "high",
+          "detail": "Resets in 4h59m · 92% elapsed · 12pts over",
+          "reset_at": "2026-12-07T22:24:10Z",
+          "window_secs": 18000
+        },
+        {
+          "label": "Weekly (7d)",
+          "value": "12%",
+          "percent": 12,
+          "headline": "percent",
+          "severity": "low",
+          "detail": "Resets in 6d 6h · 10% elapsed · 10pts under",
+          "reset_at": "2026-12-13T23:25:10Z",
+          "window_secs": 604800
+        },
+        {
+          "label": "Monthly",
+          "value": "42%",
+          "percent": 42,
+          "headline": "percent",
+          "severity": "medium",
+          "detail": "Resets in 6d 8h",
+          "reset_at": "2026-12-14T01:25:10Z"
+        }
+      ],
+      "reset_credits": null,
+      "sections": [
+        {
+          "kind": "usage_bars",
+          "title": "Uso recente",
+          "items": [
+            { "label": "Session (5h)", "value": "88%", "percent": 88, "severity": "high", "detail": "Resets in 4h59m · 92% elapsed · 12pts over" },
+            { "label": "Weekly (7d)", "value": "12%", "percent": 12, "severity": "low", "detail": "" },
+            { "label": "Monthly (30d)", "value": "33%", "percent": 33, "severity": "medium", "detail": "Resets in 12d 4h · 43% elapsed · 7pts under" }
+          ]
+        },
+        {
+          "kind": "limits",
+          "title": "Limitos do plano",
+          "rows": [
+            { "label": "Agentes simultâneos", "value": "4", "limit": "4", "help": "Sessões em paralelo do mesmo provedor." },
+            { "label": "Tokens por resposta", "value": "32k", "limit": "32k", "help": "Cortes automáticos acima disso." },
+            { "label": "Filas por região", "value": "2", "limit": "-", "help": "Distribuição entre regiões próximas." }
+          ]
+        },
+        {
+          "kind": "text",
+          "title": "Observações",
+          "paragraphs": [
+            "O ritmo da sessão atual está acima da meta; considere aguardar o reset.",
+            "A janela de 7 dias ainda tem folga significativa para a semana.",
+            "Um crédito de reset gratuito está disponível e pode ser aplicado manualmente."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "custom:antigravity_a",
+      "brand": "antigravity",
+      "name": "antigravity_a",
+      "display_name": "account-a@example.test",
+      "short_name": "aga",
+      "icon": "antigravity",
+      "plan": "Antigravity",
+      "status": "ready",
+      "stale": false,
+      "error": null,
+      "fetched_at": "2026-12-07T17:25:10Z",
+      "metrics": [
+        {
+          "label": "Gemini (5h)",
+          "value": "15%",
+          "percent": 15,
+          "headline": "percent",
+          "severity": "low",
+          "detail": "",
+          "reset_at": "2026-12-07T22:24:10Z",
+          "window_secs": 18000
+        },
+        {
+          "label": "Gemini (Weekly)",
+          "value": "52%",
+          "percent": 52,
+          "headline": "percent",
+          "severity": "medium",
+          "detail": "",
+          "reset_at": "2026-12-14T16:55:10Z",
+          "window_secs": 604800
+        },
+        {
+          "label": "Claude & GPT OSS (5h)",
+          "value": "0%",
+          "percent": 0,
+          "headline": "percent",
+          "severity": "low",
+          "detail": "",
+          "reset_at": "2026-12-07T22:25:10Z",
+          "window_secs": 18000
+        },
+        {
+          "label": "Claude & GPT OSS (Weekly)",
+          "value": "21%",
+          "percent": 21,
+          "headline": "percent",
+          "severity": "low",
+          "detail": "",
+          "reset_at": "2026-12-09T00:33:10Z",
+          "window_secs": 604800
+        }
+      ],
+      "reset_credits": {
+        "available": 0,
+        "credits": []
+      },
+      "sections": [
+        {
+          "kind": "usage_bars",
+          "title": "Uso recente",
+          "items": [
+            { "label": "Session (5h)", "value": "15%", "percent": 15, "severity": "low", "detail": "Resets in 4h59m · 18% elapsed · 40pts under" },
+            { "label": "Weekly (7d)", "value": "52%", "percent": 52, "severity": "medium", "detail": "" },
+            { "label": "Monthly (30d)", "value": "5%", "percent": 5, "severity": "low", "detail": "Resets in 25d 1h · 16% elapsed · 60pts under" }
+          ]
+        },
+        {
+          "kind": "limits",
+          "title": "Limitos do plano",
+          "rows": [
+            { "label": "Tarefas por dia", "value": "120", "limit": "120", "help": "Contador reinicia à meia-noite." },
+            { "label": "Arquivos por tarefa", "value": "50", "limit": "50", "help": "Limitação por lote de análise." },
+            { "label": "Regiões habilitadas", "value": "1", "limit": "-", "help": "Definido pela organização da conta." }
+          ]
+        },
+        {
+          "kind": "text",
+          "title": "Observações",
+          "paragraphs": [
+            "Primeira das duas contas de exemplo desta fixture sanitizada.",
+            "A janela de 7 dias está na metade, com reset calculado a partir do relógio da leitura.",
+            "Sem créditos de reset gratuitos disponíveis neste momento."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "custom:antigravity_b",
+      "brand": "antigravity",
+      "name": "antigravity_b",
+      "display_name": "account-b@example.test",
+      "short_name": "agb",
+      "icon": "antigravity",
+      "plan": "Antigravity",
+      "status": "ready",
+      "stale": false,
+      "error": null,
+      "fetched_at": "2026-12-07T17:25:10Z",
+      "metrics": [
+        {
+          "label": "Gemini (5h)",
+          "value": "0%",
+          "percent": 0,
+          "headline": "percent",
+          "severity": "low",
+          "detail": "",
+          "reset_at": "2026-12-07T22:25:10Z",
+          "window_secs": 18000
+        },
+        {
+          "label": "Gemini (Weekly)",
+          "value": "8%",
+          "percent": 8,
+          "headline": "percent",
+          "severity": "low",
+          "detail": "",
+          "reset_at": "2026-12-09T21:15:10Z",
+          "window_secs": 604800
+        },
+        {
+          "label": "Claude & GPT OSS (5h)",
+          "value": "77%",
+          "percent": 77,
+          "headline": "percent",
+          "severity": "high",
+          "detail": "",
+          "reset_at": "2026-12-07T18:37:10Z",
+          "window_secs": 18000
+        },
+        {
+          "label": "Claude & GPT OSS (Weekly)",
+          "value": "61%",
+          "percent": 61,
+          "headline": "percent",
+          "severity": "medium",
+          "detail": "",
+          "reset_at": "2026-12-08T21:53:10Z",
+          "window_secs": 604800
+        }
+      ],
+      "reset_credits": {
+        "available": 0,
+        "credits": []
+      },
+      "sections": [
+        {
+          "kind": "usage_bars",
+          "title": "Uso recente",
+          "items": [
+            { "label": "Session (5h)", "value": "77%", "percent": 77, "severity": "high", "detail": "Resets in 1h 12m · 84% elapsed · 5pts under" },
+            { "label": "Weekly (7d)", "value": "8%", "percent": 8, "severity": "low", "detail": "" },
+            { "label": "Monthly (30d)", "value": "48%", "percent": 48, "severity": "medium", "detail": "Resets in 9d 22h · 55% elapsed · 20pts over" }
+          ]
+        },
+        {
+          "kind": "limits",
+          "title": "Limitos do plano",
+          "rows": [
+            { "label": "Tarefas por dia", "value": "120", "limit": "120", "help": "Contador reinicia à meia-noite." },
+            { "label": "Arquivos por tarefa", "value": "50", "limit": "50", "help": "Limitação por lote de análise." },
+            { "label": "Regiões habilitadas", "value": "2", "limit": "-", "help": "Definido pela organização da conta." }
+          ]
+        },
+        {
+          "kind": "text",
+          "title": "Observações",
+          "paragraphs": [
+            "Segunda das duas contas de exemplo desta fixture sanitizada, mantida separada da primeira.",
+            "A sessão está próxima do limite, com reset dentro de pouco mais de uma hora.",
+            "O ritmo mensal está acima da meta pelo detalhamento da leitura."
+          ]
+        }
+      ]
+    }
+  ]
+}
