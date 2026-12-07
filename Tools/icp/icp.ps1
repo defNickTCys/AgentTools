@@ -1,4 +1,8 @@
-﻿function icp {
+﻿# Profundidade de aninhamento do icp: a guarda em 'icp' lê esta variável ANTES de carregar
+# o motor (Files lazy), por isso vive no entrypoint, no escopo do módulo.
+$script:IcpProfundidade = 0
+
+function icp {
     <#
     .SYNOPSIS
     Executa cada comando do bloco UMA vez e gera um relatório estruturado para IAs ou leitura (AgentTools v1.1.0).

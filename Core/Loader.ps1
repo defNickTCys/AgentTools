@@ -18,6 +18,7 @@
             'Get-AgentToolsToolManifest',
             'Test-AgentToolsToolLoaded',
             'Import-AgentToolsToolEntrypoint',
+            'Initialize-AgentToolsToolRegistry',
             'Import-AgentToolsTool',
             'Resolve-AgentToolsNativeBin'
         )) {
@@ -240,6 +241,54 @@ function Import-AgentToolsToolEntrypoint {
     }
 }
 
+function Initialize-AgentToolsToolRegistry {
+    # Descobre as ferramentas em Tools/*/tool.psd1 (ordem alfabética), carrega o Entrypoint
+    # de cada uma e valida os aliases declarados. Devolve a união de ExportedFunctions e o
+    # mapa de aliases para o AgentTools.psm1 exportar; ferramenta nova não exige editar o psm1.
+    if ($null -eq $script:AgentToolsCoreModules) { Initialize-AgentToolsLoader }
+    $dirTools = Join-Path $script:AgentToolsRoot 'Tools'
+    $fnUniao = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $aliasMap = @{}
+    $aliasOrigem = @{}
+
+    foreach ($toolDir in (Get-ChildItem -LiteralPath $dirTools -Directory | Sort-Object Name)) {
+        if (-not (Test-Path -LiteralPath (Join-Path $toolDir.FullName 'tool.psd1') -PathType Leaf)) { continue }
+        $nomeTool = [string]$toolDir.Name
+        $info = Get-AgentToolsToolManifest -Name $nomeTool
+        Import-AgentToolsToolEntrypoint -Name $nomeTool
+
+        foreach ($fn in @($info.Manifest.ExportedFunctions)) {
+            [void]$fnUniao.Add([string]$fn)
+        }
+
+        $aliases = $info.Manifest.Aliases
+        if ($null -eq $aliases) { continue }
+        if (-not ($aliases -is [hashtable])) {
+            throw "Aliases inválidos no manifesto '$($info.ManifestPath)': esperado hashtable 'Aliases = @{ <alias> = <função> }'."
+        }
+        foreach ($aliasNome in $aliases.Keys) {
+            $aliasStr = [string]$aliasNome
+            $alvoStr = [string]$aliases[$aliasNome]
+            if ($aliasStr -notmatch '^[A-Za-z0-9_-]+$') {
+                throw "Alias inválido '$aliasStr' no manifesto de '$nomeTool': use apenas letras, números, '_' e '-'."
+            }
+            if (-not (@($info.Manifest.ExportedFunctions) -contains $alvoStr)) {
+                throw "Alias '$aliasStr' de '$nomeTool' aponta para '$alvoStr', que não está em ExportedFunctions do manifesto."
+            }
+            if ($aliasMap.ContainsKey($aliasStr)) {
+                throw "Alias duplicado '$aliasStr': já declarado pela ferramenta '$($aliasOrigem[$aliasStr])'."
+            }
+            $aliasMap[$aliasStr] = $alvoStr
+            $aliasOrigem[$aliasStr] = $nomeTool
+        }
+    }
+
+    return [pscustomobject]@{
+        ExportedFunctions = @($fnUniao)
+        Aliases           = $aliasMap
+    }
+}
+
 function Import-AgentToolsTool {
     # Carrega sob demanda os arquivos de Tools/<nome>/ declarados em tool.psd1, validando AST e colisões antes de executar.
     param(
@@ -251,11 +300,13 @@ function Import-AgentToolsTool {
     $key = $info.ManifestPath.ToLowerInvariant()
     if ($script:AgentToolsLoadedTools.ContainsKey($key)) { return }
 
+    # Dependências declaradas em RequiresCore são carregadas automaticamente na
+    # ordem informada; módulo inexistente falha alto em Import-AgentToolsCoreModule.
     foreach ($req in @($info.Manifest.RequiresCore)) {
         $reqStr = [string]$req
         if ([string]::IsNullOrWhiteSpace($reqStr)) { continue }
         if (-not $script:AgentToolsCoreModules.Contains($reqStr)) {
-            throw "Ferramenta '$Name' requer módulo Core '$reqStr', que não foi carregado."
+            Import-AgentToolsCoreModule -Name $reqStr
         }
     }
 

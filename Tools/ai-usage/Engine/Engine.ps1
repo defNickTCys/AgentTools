@@ -40,7 +40,9 @@ function Invoke-AiUsageEngine {
         $dados = $payload.Stdout | ConvertFrom-Json -ErrorAction Stop
     }
     catch {
-        Write-Error -Message "ai-usage: a saída do ai-usagebar não é JSON válido: $($_.Exception.Message)" -ErrorId 'AiUsageBarInvalidJson'
+        # Fail-closed: a mensagem da exceção pode conter trechos do payload; saneia antes de expor.
+        $msgSegura = Format-AiUsageSafeText -Text ([string]$_.Exception.Message) -MaxLength 160
+        Write-Error -Message "ai-usage: a saída do ai-usagebar não é JSON válido: $msgSegura" -ErrorId 'AiUsageBarInvalidJson'
         return
     }
     if ($null -eq $dados -or -not ($dados -is [pscustomobject]) -or

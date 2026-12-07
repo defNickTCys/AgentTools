@@ -275,6 +275,7 @@ function Get-AiUsageWindowLabel {
 
 function Format-AiUsageSafeText {
     # Saneia texto livre (erros/stderr): colapsa quebras de linha, mascara segredos/e-mails e trunca.
+    # Fail-closed: sem Hide-IcpSegredo disponível (ou em erro), devolve marcador, nunca o texto original.
     param(
         [string]$Text,
         [int]$MaxLength = 60
@@ -282,8 +283,16 @@ function Format-AiUsageSafeText {
     if ([string]::IsNullOrWhiteSpace($Text)) { return '' }
     $limpo = ($Text -replace '\s+', ' ').Trim()
     if (Get-Command -Name 'Hide-IcpSegredo' -ErrorAction Ignore) {
-        $contagem = 0
-        $limpo = Hide-IcpSegredo -Text $limpo -Contagem ([ref]$contagem)
+        try {
+            $contagem = 0
+            $limpo = Hide-IcpSegredo -Text $limpo -Contagem ([ref]$contagem)
+        }
+        catch {
+            return '[segredo ocultado: mascara-indisponivel]'
+        }
+    }
+    else {
+        return '[segredo ocultado: mascara-indisponivel]'
     }
     $limpo = $limpo -replace '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '[email ocultado]'
     if ($MaxLength -gt 0 -and $limpo.Length -gt $MaxLength) {
