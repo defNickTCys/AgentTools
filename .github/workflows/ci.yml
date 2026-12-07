@@ -327,10 +327,15 @@ jobs:
             throw "PowerShellVersion inesperada no manifesto: $($m.PowerShellVersion)"
           }
           $exports = @($m.ExportedFunctions.Keys)
-          if ($exports.Count -ne 1 -or $exports[0] -ne 'icp') {
-            throw "Exportações inesperadas no manifesto: $($exports -join ', ')"
+          $exportsEsperadas = @('icp', 'Get-AiUsage')
+          if ((($exports | Sort-Object) -join ',') -ne (($exportsEsperadas | Sort-Object) -join ',')) {
+            throw "Exportações de funções inesperadas no manifesto: $($exports -join ', ')"
           }
-          Write-Host "Manifest OK: $($m.Version) (PS >= $($m.PowerShellVersion)) | Exports: $($exports -join ', ')"
+          $alias = @($m.ExportedAliases.Keys)
+          if ((($alias | Sort-Object) -join ',') -ne 'aiu') {
+            throw "Exportações de aliases inesperadas no manifesto: $($alias -join ', ')"
+          }
+          Write-Host "Manifest OK: $($m.Version) (PS >= $($m.PowerShellVersion)) | Exports: $($exports -join ', ') | Aliases: $($alias -join ', ')"
 
       - name: Run PSScriptAnalyzer across all rules
         if: needs.hygiene.outputs.run_windows != 'false'

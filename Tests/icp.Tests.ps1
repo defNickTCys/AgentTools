@@ -2429,10 +2429,11 @@ icp { 'lazy-ok' } -NoClipboard -NoStatus -OutFile '$($outArq.Replace("'", "''"))
             }
         }
 
-        It 'funções internas permanecem privadas; apenas icp é exportado' {
+        It 'funções internas permanecem privadas; apenas icp e Get-AiUsage são exportados' {
             $exp = @((Get-Module AgentTools).ExportedFunctions.Keys)
-            $exp.Count | Should -Be 1
+            $exp.Count | Should -Be 2
             $exp | Should -Contain 'icp'
+            $exp | Should -Contain 'Get-AiUsage'
             foreach ($priv in 'Import-AgentToolsCoreModule', 'Import-AgentToolsTool', 'Resolve-AgentToolsNativeBin',
                 'Invoke-IcpEngine', 'Invoke-IcpEngineDispatch', 'Initialize-AgentToolsProcessTree',
                 'Get-AgentToolsDescendantMap', 'Get-AgentToolsProcessBaseline', 'Get-AgentToolsNewChild',
@@ -3068,7 +3069,7 @@ icp -Stdout -NoStatus {
 
         It 'novas funções auxiliares da 1.1 permanecem privadas' {
             $exp = @((Get-Module AgentTools).ExportedFunctions.Keys)
-            $exp.Count | Should -Be 1
+            $exp.Count | Should -Be 2
             foreach ($priv in 'Test-IcpAtribuicaoValorSegredo', 'Get-IcpStatementMeta', 'Test-IcpInterativoDireto',
                 'Format-IcpYamlScalar', 'Add-IcpYamlBlock', 'Format-IcpReportYaml',
                 'Format-IcpTomlString', 'Format-IcpTomlMultilineString', 'Format-IcpReportToml',

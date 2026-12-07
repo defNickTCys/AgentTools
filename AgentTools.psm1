@@ -23,5 +23,7 @@ foreach ($__coreName in 'Masking', 'Theme', 'Terminal', 'Process') {
 Remove-Variable -Name '__coreName' -ErrorAction Ignore
 
 Import-AgentToolsToolEntrypoint -Name 'icp'
+Import-AgentToolsToolEntrypoint -Name 'ai-usage'
 
-Export-ModuleMember -Function icp
+Set-Alias -Name 'aiu' -Value 'Get-AiUsage'
+Export-ModuleMember -Function icp, Get-AiUsage -Alias aiu
