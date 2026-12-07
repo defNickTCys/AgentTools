@@ -2330,13 +2330,14 @@ git add -f \
     }
 
     Context 'Ajuste 15. Modularização 0.9.5, contrato v2, aninhamento, Ctrl+C e -AllowedExitCodes' {
-        It 'carrega Core/ e Get-Help sem carregar motor do icp; lazy-load carrega Tools/icp/ sob demanda' {
+        It 'import carrega só Loader; Get-Help sem motor; Core funciona lazy; icp carrega todos os RequiresCore sob demanda' {
             $psdPath = Join-Path (Get-Module AgentTools).ModuleBase 'AgentTools.psd1'
             $outArq = Join-Path $env:TEMP ("icp-lazy-" + [guid]::NewGuid().ToString('N') + '.txt')
             $runner = Join-Path $env:TEMP ("icp-lazy-run-" + [guid]::NewGuid().ToString('N') + '.ps1')
             $codigo = @"
 Import-Module '$($psdPath.Replace("'", "''"))' -Force
 `$m = Get-Module AgentTools
+`$coreAntes = & `$m { @(`$script:AgentToolsCoreModules) | Sort-Object }
 `$antes = & `$m {
     [pscustomobject]@{
         Loaded       = Test-AgentToolsToolLoaded -Name 'icp'
@@ -2349,7 +2350,7 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
         HasEngine    = [bool](Get-Command Invoke-IcpEngine -ErrorAction Ignore)
         HasComp      = [bool](Get-Command Invoke-IcpCompositor -ErrorAction Ignore)
         HasStatusBar = [bool]("`$(`$script:AgentToolsTypeNamespace).IcpStatusBar" -as [type])
-        HasProcTree  = [bool](Get-AgentToolsProcessTreeType)
+        HasProcTree  = [bool]("`$(`$script:AgentToolsTypeNamespace).ProcessTree" -as [type])
     }
 }
 `$help = Get-Help icp -Full
@@ -2361,6 +2362,10 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
     }
 }
 `$coreOk = & `$m {
+    # Carregamento preguiçoso: os módulos Core exigidos pelas ferramentas entram
+    # automaticamente via RequiresCore (aqui, carga explícita para validar as funções).
+    Import-AgentToolsCoreModule -Name 'Masking'
+    Import-AgentToolsCoreModule -Name 'Process'
     `$c = 0
     `$masked = Hide-IcpSegredo -Text 'password=segredomuitoalto' -Contagem ([ref]`$c)
     `$pt = Initialize-AgentToolsProcessTree
@@ -2371,6 +2376,7 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
         HasStatusBar = [bool]("`$(`$script:AgentToolsTypeNamespace).IcpStatusBar" -as [type])
     }
 }
+`$coreDepois = & `$m { @(`$script:AgentToolsCoreModules) | Sort-Object }
 icp { 'lazy-ok' } -NoClipboard -NoStatus -OutFile '$($outArq.Replace("'", "''"))' 6>`$null
 `$aposExec = & `$m {
     [pscustomobject]@{
@@ -2380,15 +2386,19 @@ icp { 'lazy-ok' } -NoClipboard -NoStatus -OutFile '$($outArq.Replace("'", "''"))
         HasStatusBar = [bool](Get-IcpStatusBarType)
     }
 }
+`$coreDepoisExec = & `$m { @(`$script:AgentToolsCoreModules) | Sort-Object }
 [pscustomobject]@{
-    Version   = `$m.Version.ToString()
-    Antes     = `$antes
-    HelpOk    = ([bool]`$help.Synopsis -and [bool](`$help.parameters.parameter | Where-Object Name -eq 'AllowedExitCodes') -and [bool](`$help.parameters.parameter | Where-Object Name -eq 'Format'))
-    AposHelp  = `$aposHelp
-    CoreOk    = `$coreOk
-    AposExec  = `$aposExec
-    ReportOk  = (Test-Path -LiteralPath '$($outArq.Replace("'", "''"))') -and ([IO.File]::ReadAllText('$($outArq.Replace("'", "''"))') -match 'versao="2".*resultado="OK"')
-} | ConvertTo-Json -Depth 4 -Compress
+    Version        = `$m.Version.ToString()
+    CoreAntes      = `$coreAntes
+    Antes          = `$antes
+    HelpOk         = ([bool]`$help.Synopsis -and [bool](`$help.parameters.parameter | Where-Object Name -eq 'AllowedExitCodes') -and [bool](`$help.parameters.parameter | Where-Object Name -eq 'Format'))
+    AposHelp       = `$aposHelp
+    CoreOk         = `$coreOk
+    CoreDepois     = `$coreDepois
+    AposExec       = `$aposExec
+    CoreDepoisExec = `$coreDepoisExec
+    ReportOk       = (Test-Path -LiteralPath '$($outArq.Replace("'", "''"))') -and ([IO.File]::ReadAllText('$($outArq.Replace("'", "''"))') -match 'versao="2".*resultado="OK"')
+} | ConvertTo-Json -Depth 5 -Compress
 "@
             try {
                 [IO.File]::WriteAllText($runner, $codigo, [Text.UTF8Encoding]::new($true))
@@ -2396,12 +2406,13 @@ icp { 'lazy-ok' } -NoClipboard -NoStatus -OutFile '$($outArq.Replace("'", "''"))
                 $LASTEXITCODE | Should -Be 0
                 $res = ($rawJson | Select-Object -Last 1) | ConvertFrom-Json
                 $res.Version | Should -Be '1.1.0'
+                @($res.CoreAntes) | Should -BeExactly @('Loader')
                 $res.Antes.Loaded | Should -BeFalse
                 $res.Antes.HasCoreLoad | Should -BeTrue
-                $res.Antes.HasCoreMask | Should -BeTrue
-                $res.Antes.HasCoreTheme | Should -BeTrue
-                $res.Antes.HasCoreTerm | Should -BeTrue
-                $res.Antes.HasCoreProc | Should -BeTrue
+                $res.Antes.HasCoreMask | Should -BeFalse
+                $res.Antes.HasCoreTheme | Should -BeFalse
+                $res.Antes.HasCoreTerm | Should -BeFalse
+                $res.Antes.HasCoreProc | Should -BeFalse
                 $res.Antes.HasPreVoo | Should -BeFalse
                 $res.Antes.HasEngine | Should -BeFalse
                 $res.Antes.HasComp | Should -BeFalse
@@ -2417,11 +2428,14 @@ icp { 'lazy-ok' } -NoClipboard -NoStatus -OutFile '$($outArq.Replace("'", "''"))
                 $res.CoreOk.Masked | Should -Match '\[segredo ocultado: atribuicao\]'
                 $res.CoreOk.Loaded | Should -BeFalse
                 $res.CoreOk.HasStatusBar | Should -BeFalse
+                @($res.CoreDepois) | Should -BeExactly @('Loader', 'Masking', 'Process')
 
                 $res.AposExec.Loaded | Should -BeTrue
                 $res.AposExec.HasEngine | Should -BeTrue
                 $res.AposExec.HasPreVoo | Should -BeTrue
                 $res.AposExec.HasStatusBar | Should -BeTrue
+                # RequiresCore do icp carregado automaticamente na 1ª execução:
+                @($res.CoreDepoisExec) | Should -BeExactly @('Loader', 'Masking', 'Process', 'Terminal', 'Theme')
                 $res.ReportOk | Should -BeTrue
             }
             finally {

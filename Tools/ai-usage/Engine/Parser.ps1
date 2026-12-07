@@ -275,15 +275,26 @@ function Get-AiUsageWindowLabel {
 
 function Format-AiUsageSafeText {
     # Saneia texto livre (erros/stderr): colapsa quebras de linha, mascara segredos/e-mails e trunca.
+    # Fail-closed: sem Hide-IcpSegredo disponível (ou em erro), devolve marcador, nunca o texto original.
     param(
         [string]$Text,
         [int]$MaxLength = 60
     )
     if ([string]::IsNullOrWhiteSpace($Text)) { return '' }
     $limpo = ($Text -replace '\s+', ' ').Trim()
-    if (Get-Command -Name 'Hide-IcpSegredo' -ErrorAction Ignore) {
+    # Só confia no Hide-IcpSegredo do próprio módulo (a origem é conferida, então função global
+    # homônima não vale); -CommandType Function ignora aliases homônimos.
+    $mascarar = Get-Command -Name 'Hide-IcpSegredo' -CommandType Function -ErrorAction Ignore
+    if (-not $script:AgentToolsCoreModules.Contains('Masking') -or -not $mascarar -or
+        -not [object]::ReferenceEquals($mascarar.ScriptBlock.Module, $ExecutionContext.SessionState.Module)) {
+        return '[segredo ocultado: mascara-indisponivel]'
+    }
+    try {
         $contagem = 0
-        $limpo = Hide-IcpSegredo -Text $limpo -Contagem ([ref]$contagem)
+        $limpo = & $mascarar -Text $limpo -Contagem ([ref]$contagem)
+    }
+    catch {
+        return '[segredo ocultado: mascara-indisponivel]'
     }
     $limpo = $limpo -replace '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '[email ocultado]'
     if ($MaxLength -gt 0 -and $limpo.Length -gt $MaxLength) {

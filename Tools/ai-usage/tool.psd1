@@ -3,6 +3,7 @@
     Version           = '1.1.0'
     Entrypoint        = 'ai-usage.ps1'
     ExportedFunctions = @('Get-AiUsage')
+    Aliases           = @{ 'aiu' = 'Get-AiUsage' }
     RequiresCore      = @('Loader', 'Masking')
     Files             = @(
         'Engine\Parser.ps1'

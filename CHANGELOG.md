@@ -1,5 +1,13 @@
 # Changelog
 
+## Não publicado
+
+- O `AgentTools.psm1` fica genérico: descobre as ferramentas em `Tools/*/tool.psd1` (ordem alfabética), carrega os *entrypoints*, exporta as funções e os aliases declarados e valida aliases inválidos, alvo fora de `ExportedFunctions` e duplicados entre ferramentas; ferramenta nova não exige editar o `psm1`.
+- `RequiresCore` passa a ser carregado automaticamente na primeira execução da ferramenta; o import do módulo carrega só o `Loader` e os *entrypoints* (lazy loading dos módulos Core).
+- Mascaramento *fail-closed*: `Hide-IcpSegredo` sem tabela de regras e `Format-AiUsageSafeText` sem mascaramento disponível devolvem `[segredo ocultado: mascara-indisponivel]`, nunca o texto original; a mensagem de JSON inválido do `ai-usage` é saneada antes de ser exibida.
+- Nova regra de mascaramento para o token de instalação do GitHub App (`ghs_` longo, ~520 caracteres).
+- `$script:IcpProfundidade` movido para o *entrypoint* de `icp`.
+
 ## 1.1.0
 
 ### Adicionado

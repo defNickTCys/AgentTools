@@ -33,14 +33,24 @@ function Invoke-AiUsageEngine {
         return
     }
     $dados = $null
+    $chavesOk = $true
     try {
         # Valida sintaxe JSON via .NET antes do ConvertFrom-Json para não poluir -ErrorVariable do chamador.
         $jsonDoc = [System.Text.Json.JsonDocument]::Parse($payload.Stdout)
-        $jsonDoc.Dispose()
-        $dados = $payload.Stdout | ConvertFrom-Json -ErrorAction Stop
+        try { $chavesOk = Test-AiUsageJsonChave -Element $jsonDoc.RootElement }
+        finally { $jsonDoc.Dispose() }
+        # O erro do ConvertFrom-Json repetiria as chaves em -ErrorVariable/$Error: nem chega a ser gerado.
+        if ($chavesOk) { $dados = $payload.Stdout | ConvertFrom-Json -ErrorAction Stop }
     }
     catch {
-        Write-Error -Message "ai-usage: a saída do ai-usagebar não é JSON válido: $($_.Exception.Message)" -ErrorId 'AiUsageBarInvalidJson'
+        # Fail-closed: a mensagem da exceção pode conter trechos do payload; saneia antes de expor.
+        $msgSegura = Format-AiUsageSafeText -Text ([string]$_.Exception.Message) -MaxLength 160
+        Write-Error -Message "ai-usage: a saída do ai-usagebar não é JSON válido: $msgSegura" -ErrorId 'AiUsageBarInvalidJson'
+        return
+    }
+    # Fora do try: com -ErrorAction Stop, o catch acima duplicaria este erro.
+    if (-not $chavesOk) {
+        Write-Error -Message 'ai-usage: a saída do ai-usagebar não é JSON válido: há chave vazia ou chaves que diferem só em maiúsculas/minúsculas.' -ErrorId 'AiUsageBarInvalidJson'
         return
     }
     if ($null -eq $dados -or -not ($dados -is [pscustomobject]) -or
@@ -73,6 +83,33 @@ function Invoke-AiUsageEngine {
         }
     }
     return $saida
+}
+
+function Test-AiUsageJsonChave {
+    # False quando algum objeto tem chave vazia ou chaves que diferem só em maiúsculas/minúsculas,
+    # casos que o ConvertFrom-Json rejeita citando trechos do payload.
+    param(
+        [Parameter(Mandatory)][System.Text.Json.JsonElement]$Element
+    )
+    if ($Element.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+        $vistas = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($prop in $Element.EnumerateObject()) {
+            $nome = $prop.Name
+            if ($nome.Length -eq 0) { return $false }
+            if ($vistas.ContainsKey($nome) -and $vistas[$nome].Name -cne $nome) { return $false }
+            $vistas[$nome] = $prop
+        }
+        # Como no ConvertFrom-Json, só a última ocorrência de uma chave repetida vale.
+        foreach ($prop in $vistas.Values) {
+            if (-not (Test-AiUsageJsonChave -Element $prop.Value)) { return $false }
+        }
+    }
+    elseif ($Element.ValueKind -eq [System.Text.Json.JsonValueKind]::Array) {
+        foreach ($item in $Element.EnumerateArray()) {
+            if (-not (Test-AiUsageJsonChave -Element $item)) { return $false }
+        }
+    }
+    return $true
 }
 
 function Resolve-AiUsageBarCommand {

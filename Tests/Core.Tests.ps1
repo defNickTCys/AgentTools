@@ -18,14 +18,12 @@ Describe 'AgentTools Core' {
             }
         }
 
-        It 'carrega Core/ no import sem carregar Tools/icp até a 1ª execução' {
+        It 'carrega apenas o Loader no import, sem módulos Core de ferramenta nem motor do icp' {
             InModuleScope AgentTools {
-                $script:AgentToolsCoreModules.Contains('Loader') | Should -BeTrue
-                $script:AgentToolsCoreModules.Contains('Masking') | Should -BeTrue
-                $script:AgentToolsCoreModules.Contains('Theme') | Should -BeTrue
-                $script:AgentToolsCoreModules.Contains('Terminal') | Should -BeTrue
-                $script:AgentToolsCoreModules.Contains('Process') | Should -BeTrue
+                @($script:AgentToolsCoreModules) | Should -BeExactly @('Loader')
+                # Entrypoints das ferramentas declaradas em Tools/*/tool.psd1 são carregados no import:
                 $script:AgentToolsFunctionOwners['icp'] | Should -Be 'Tool:icp:Entry'
+                $script:AgentToolsFunctionOwners['Get-AiUsage'] | Should -Be 'Tool:ai-usage:Entry'
             }
         }
 
@@ -55,6 +53,8 @@ Describe 'AgentTools Core' {
                     Import-AgentToolsTool -Name 'demo' -ToolsRoot $root
                     Test-AgentToolsToolLoaded -Name 'demo' -ToolsRoot $root | Should -BeTrue
                     Invoke-DemoTool | Should -BeExactly 'first-second'
+                    # RequiresCore declarado e não carregado é carregado automaticamente:
+                    $script:AgentToolsCoreModules.Contains('Masking') | Should -BeTrue
                     # Idempotente na segunda chamada:
                     { Import-AgentToolsTool -Name 'demo' -ToolsRoot $root } | Should -Not -Throw
                 }
@@ -248,6 +248,11 @@ Describe 'AgentTools Core' {
     }
 
     Context '2. Core/Masking (Basic auth, colchetes, JSON escapado, timeout e AST)' {
+        BeforeAll {
+            # Com o carregamento preguiçoso, os módulos Core exigidos pelas ferramentas não
+            # vêm no import: carregue explicitamente o que este contexto testa.
+            InModuleScope AgentTools { Import-AgentToolsCoreModule -Name 'Masking' }
+        }
         It 'oculta Authorization Basic curto, valor com [segredo] parcial, colchetes e JSON escapado com idempotência' {
             InModuleScope AgentTools {
                 $c = 0
@@ -357,6 +362,13 @@ Describe 'AgentTools Core' {
     }
 
     Context '3. Core/Process e Core/Terminal (namespace versionado, GetProcessTimes e cleanup)' {
+        BeforeAll {
+            # Carregamento preguiçoso: Process e Terminal só entram quando uma ferramenta os exige.
+            InModuleScope AgentTools {
+                Import-AgentToolsCoreModule -Name 'Terminal'
+                Import-AgentToolsCoreModule -Name 'Process'
+            }
+        }
         It 'compila ProcessTree no namespace versionado, valida TryKillVerified e preserva processo preexistente em KillNewChildren' {
             InModuleScope AgentTools {
                 Initialize-AgentToolsProcessTree | Should -BeTrue
@@ -425,6 +437,187 @@ Describe 'AgentTools Core' {
                 $mortos = @(Stop-AgentToolsNewChild -RootPid $PID -Baseline $base)
                 $novos.Count | Should -Be 0
                 $mortos.Count | Should -Be 0
+            }
+        }
+    }
+
+    Context '4. Carregamento preguiçoso em processo limpo, fail-closed e consistência do manifesto' {
+        BeforeAll {
+            # Idempotente: garante Masking carregado para os testes de fail-closed abaixo.
+            InModuleScope AgentTools { Import-AgentToolsCoreModule -Name 'Masking' }
+        }
+        It 'import carrega só Loader; Get-AiUsage carrega Loader+Masking (sem Process/Theme/Terminal) em processo limpo' {
+            # Executável falso do ai-usagebar em $env:TEMP: sai com erro tratado, mas carrega a ferramenta.
+            $fakeExe = Join-Path $env:TEMP ("aiu-fake-" + [guid]::NewGuid().ToString('N') + '.cmd')
+            Set-Content -LiteralPath $fakeExe -Value "@echo off`r`necho {`"fake`": true} 1>&2`r`nexit 3`r`n"
+            $runner = Join-Path $env:TEMP ("at-lazy-run-" + [guid]::NewGuid().ToString('N') + '.ps1')
+            $psdPath = Join-Path $PSScriptRoot '..\AgentTools.psd1'
+            $codigo = @"
+Import-Module '$($psdPath.Replace("'", "''"))' -Force
+`$m = Get-Module AgentTools
+`$aposImport = & `$m { @(`$script:AgentToolsCoreModules) | Sort-Object }
+`$null = Get-AiUsage -Executable '$($fakeExe.Replace("'", "''"))' -ErrorAction SilentlyContinue
+`$aposAiu = & `$m { @(`$script:AgentToolsCoreModules) | Sort-Object }
+[pscustomobject]@{
+    AposImport = `$aposImport
+    AposAiu    = `$aposAiu
+} | ConvertTo-Json -Depth 3 -Compress
+"@
+            try {
+                [IO.File]::WriteAllText($runner, $codigo, [Text.UTF8Encoding]::new($true))
+                $rawJson = & pwsh -NoProfile -NoLogo -File $runner
+                $LASTEXITCODE | Should -Be 0
+                $res = ($rawJson | Select-Object -Last 1) | ConvertFrom-Json
+                @($res.AposImport) | Should -BeExactly @('Loader')
+                @($res.AposAiu) | Should -BeExactly @('Loader', 'Masking')
+            }
+            finally {
+                Remove-Item -LiteralPath $runner, $fakeExe -ErrorAction Ignore
+            }
+        }
+
+        It 'FunctionsToExport e AliasesToExport do AgentTools.psd1 são a união estática das declarações dos tool.psd1' {
+            $psd = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot '..\AgentTools.psd1')
+            $fnUniao = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+            $aliasUniao = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+            foreach ($dirTool in (Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot '..\Tools') -Directory)) {
+                $manifestoPath = Join-Path $dirTool.FullName 'tool.psd1'
+                if (-not (Test-Path -LiteralPath $manifestoPath -PathType Leaf)) { continue }
+                $manifesto = Import-PowerShellDataFile -LiteralPath $manifestoPath
+                foreach ($fn in @($manifesto.ExportedFunctions)) { [void]$fnUniao.Add([string]$fn) }
+                if ($manifesto.Aliases) {
+                    foreach ($alias in $manifesto.Aliases.Keys) { [void]$aliasUniao.Add([string]$alias) }
+                }
+            }
+            @($psd.FunctionsToExport | Sort-Object) | Should -BeExactly @($fnUniao | Sort-Object)
+            @($psd.AliasesToExport | Sort-Object) | Should -BeExactly @($aliasUniao | Sort-Object)
+        }
+
+        It 'Hide-IcpSegredo falha fechado com tabela de regras nula ou vazia e default de Timeout tolera variável nula' {
+            InModuleScope AgentTools {
+                $tabelaAntes = $script:IcpSegredos
+                $timeoutAntes = $script:IcpRegexTimeout
+                try {
+                    $script:IcpSegredos = $null
+                    $script:IcpRegexTimeout = $null
+                    $c = 0
+                    $res1 = Hide-IcpSegredo -Text ('gh' + 'p_' + ('A' * 30)) -Contagem ([ref]$c)
+                    $res1 | Should -BeExactly '[segredo ocultado: mascara-indisponivel]'
+                    $c | Should -Be 1
+
+                    $script:IcpSegredos = @()
+                    $c = 0
+                    $res2 = Hide-IcpSegredo -Text 'password=segredo-real' -Contagem ([ref]$c)
+                    $res2 | Should -BeExactly '[segredo ocultado: mascara-indisponivel]'
+                    $c | Should -Be 1
+                }
+                finally {
+                    $script:IcpSegredos = $tabelaAntes
+                    $script:IcpRegexTimeout = $timeoutAntes
+                }
+                # Estado restaurado: mascaramento volta a funcionar (default de Timeout sem quebrar).
+                $c = 0
+                (Hide-IcpSegredo -Text ('gh' + 'p_' + ('A' * 24)) -Contagem ([ref]$c)) | Should -Match '\[segredo ocultado: github\]'
+                $c | Should -Be 1
+            }
+        }
+
+        It 'Format-AiUsageSafeText falha fechado sem Hide-IcpSegredo disponível, devolvendo marcador' {
+            InModuleScope AgentTools {
+                Import-AgentToolsTool -Name 'ai-usage'
+                try {
+                    [void]$script:AgentToolsCoreModules.Remove('Masking')
+                    Remove-Item Function:\Hide-IcpSegredo -ErrorAction Stop
+                    $res = Format-AiUsageSafeText -Text ('gh' + 'p_' + ('A' * 30))
+                    $res | Should -BeExactly '[segredo ocultado: mascara-indisponivel]'
+                    $res.Contains('A' * 10) | Should -BeFalse
+                }
+                finally {
+                    if (-not $script:AgentToolsCoreModules.Contains('Masking')) {
+                        Import-AgentToolsCoreModule -Name 'Masking'
+                    }
+                }
+            }
+        }
+
+        It 'Format-AiUsageSafeText ignora função e alias globais homônimos de Hide-IcpSegredo' {
+            function global:Invoke-MascaraFalsa { param($Text, $Contagem) $null = $Contagem; $Text }
+            function global:Hide-IcpSegredo { param($Text, $Contagem) $null = $Contagem; $Text }
+            try {
+                InModuleScope AgentTools {
+                    Import-AgentToolsTool -Name 'ai-usage'
+                    $token = 'gh' + 'p_' + ('A' * 30)
+                    Set-Alias -Name Hide-IcpSegredo -Value Invoke-MascaraFalsa -Scope Global
+                    Format-AiUsageSafeText -Text $token | Should -BeExactly '[segredo ocultado: github]'
+                    try {
+                        [void]$script:AgentToolsCoreModules.Remove('Masking')
+                        Format-AiUsageSafeText -Text $token | Should -BeExactly '[segredo ocultado: mascara-indisponivel]'
+                    }
+                    finally {
+                        [void]$script:AgentToolsCoreModules.Add('Masking')
+                    }
+                    # Masking marcado como carregado, mas sem a função interna: a global não vale.
+                    try {
+                        Remove-Item Function:\Hide-IcpSegredo -ErrorAction Stop
+                        Format-AiUsageSafeText -Text $token | Should -BeExactly '[segredo ocultado: mascara-indisponivel]'
+                    }
+                    finally {
+                        [void]$script:AgentToolsCoreModules.Remove('Masking')
+                        Import-AgentToolsCoreModule -Name 'Masking'
+                    }
+                }
+            }
+            finally {
+                Remove-Item Alias:\Hide-IcpSegredo, Function:\Hide-IcpSegredo, Function:\Invoke-MascaraFalsa -ErrorAction Ignore
+            }
+        }
+
+        It 'alias homônimo de função exportada é rejeitado pelo registro de ferramentas' {
+            $raiz = Join-Path $env:TEMP ('at-alias-' + [guid]::NewGuid().ToString('N'))
+            $dir = Join-Path $raiz 'Tools\sombra'
+            $null = New-Item -ItemType Directory -Path $dir -Force
+            Set-Content -LiteralPath (Join-Path $dir 'sombra.ps1') -Value 'function Invoke-Sombra { }'
+            Set-Content -LiteralPath (Join-Path $dir 'tool.psd1') -Value @'
+@{
+    Name              = 'sombra'
+    Entrypoint        = 'sombra.ps1'
+    ExportedFunctions = @('Invoke-Sombra')
+    Aliases           = @{ 'Invoke-Sombra' = 'Invoke-Sombra' }
+}
+'@
+            try {
+                InModuleScope AgentTools -Parameters @{ Raiz = $raiz } {
+                    param($Raiz)
+                    $antes = $script:AgentToolsRoot
+                    try {
+                        $script:AgentToolsRoot = $Raiz
+                        { Initialize-AgentToolsToolRegistry } | Should -Throw '*colide*'
+                    }
+                    finally {
+                        $script:AgentToolsRoot = $antes
+                        $script:AgentToolsFunctionOwners.Remove('Invoke-Sombra')
+                        Remove-Item Function:\Invoke-Sombra -ErrorAction Ignore
+                    }
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $raiz -Recurse -Force -ErrorAction Ignore
+            }
+        }
+
+        It 'token de instalação do GitHub App (~520 chars com . - _) é totalmente mascarado' {
+            InModuleScope AgentTools {
+                $corpo = ('a' * 100) + '.' + ('b' * 100) + '-' + ('c' * 100) + '_' + ('d' * 213)
+                $tokenFalso = 'gh' + 's_' + $corpo
+                $tokenFalso.Length | Should -BeGreaterOrEqual 500
+                $c = 0
+                $res = Hide-IcpSegredo -Text $tokenFalso -Contagem ([ref]$c)
+                $res | Should -BeExactly '[segredo ocultado: github]'
+                $res.Contains($tokenFalso) | Should -BeFalse
+                $c | Should -Be 1
+                # Colado a um prefixo com caractere de palavra também é mascarado:
+                Hide-IcpSegredo -Text ('installation_' + $tokenFalso) -Contagem ([ref]$c) |
+                    Should -BeExactly 'installation_[segredo ocultado: github]'
             }
         }
     }

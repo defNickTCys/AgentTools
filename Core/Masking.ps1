@@ -8,6 +8,7 @@ $script:IcpSegredos = @(
     ,@('-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----', '[segredo ocultado: chave-privada]')
     ,@('(?m)(?:^[A-Za-z0-9+/=]+[ \t]*\r?\n)*-----END [A-Z0-9 ]*PRIVATE KEY-----', '[segredo ocultado: chave-privada]')
     ,@('-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?![\s\S]*-----END [A-Z0-9 ]*PRIVATE KEY-----)[\s\S]*', '[segredo ocultado: chave-privada]')
+    ,@('ghs_[A-Za-z0-9\.\-_]{36,}', '[segredo ocultado: github]')
     ,@('\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})', '[segredo ocultado: github]')
     ,@('\bsk-[A-Za-z0-9_-]{20,}', '[segredo ocultado: chave-sk]')
     ,@('\bnvapi-[A-Za-z0-9_-]{20,}', '[segredo ocultado: nvidia]')
@@ -151,14 +152,19 @@ function Invoke-IcpRegexMaskPass {
 
 function Hide-IcpSegredo {
     # Troca segredos conhecidos por marcador com timeout de regex (fail-closed); soma em $Contagem quantos trocou.
+    # Fail-closed total: sem tabela de regras ($script:IcpSegredos nula/vazia) devolve marcador, nunca o texto original.
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
         Justification = 'Só transforma texto; não altera estado do sistema.')]
     param(
         [string]$Text,
         [ref]$Contagem,
-        [TimeSpan]$Timeout = $script:IcpRegexTimeout
+        [TimeSpan]$Timeout = $(if ($script:IcpRegexTimeout) { $script:IcpRegexTimeout } else { [TimeSpan]::FromMilliseconds(500) })
     )
     if ([string]::IsNullOrEmpty($Text)) { return $Text }
+    if ($null -eq $script:IcpSegredos -or @($script:IcpSegredos).Count -eq 0) {
+        if ($null -ne $Contagem) { $Contagem.Value++ }
+        return '[segredo ocultado: mascara-indisponivel]'
+    }
     foreach ($p in $script:IcpSegredos) {
         $ruleKind = if ($p.Count -ge 3) { [string]$p[2] } else { '' }
         try {

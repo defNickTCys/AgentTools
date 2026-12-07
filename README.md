@@ -79,7 +79,7 @@ Ela pode ser instalada com `npx skills add defNickTCys/AgentTools` ou vinculada 
 
 ## Arquitetura
 
-- `AgentTools.psd1` declara os metadados do módulo e exporta `icp` e `Get-AiUsage`. `AgentTools.psm1` carrega o núcleo e os pontos de entrada das ferramentas.
+- `AgentTools.psd1` declara os metadados do módulo e as exportações estáticas (`icp`, `Get-AiUsage` e o alias `aiu`). `AgentTools.psm1` carrega o `Loader`, descobre as ferramentas em `Tools/*/tool.psd1` e carrega o ponto de entrada de cada uma, exportando funções e aliases declarados nos manifestos.
 - `Core/` reúne carregamento, ocultação de segredos, temas, controle do terminal e inspeção de processos.
 - `Tools/<nome>/` contém as ferramentas isoladas. Os motores de `icp` e de `ai-usage` são carregados na primeira chamada que precisa deles.
 - `skills/` guarda as *skills* para agentes de IA.

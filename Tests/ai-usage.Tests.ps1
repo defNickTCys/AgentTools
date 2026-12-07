@@ -318,6 +318,55 @@ Describe 'ai-usage' {
             $erros[0].FullyQualifiedErrorId | Should -Match 'AiUsageBarInvalidJson'
         }
 
+        It 'mascara a mensagem da exceção do ConvertFrom-Json (fail-closed)' {
+            Mock Resolve-AiUsageBarCommand -ModuleName AgentTools { 'ai-usagebar-mock.exe' }
+            Mock Get-AiUsageBarPayload -ModuleName AgentTools {
+                [pscustomobject]@{ ExitCode = 0; Stdout = '{}'; Stderr = '' }
+            }
+            Mock ConvertFrom-Json -ModuleName AgentTools { throw ('gh' + 'p_' + ('z' * 30) + ' falhou') }
+            $tudo = @(Get-AiUsage -ErrorAction Continue 2>&1)
+            $erro = @($tudo | Where-Object { $_.FullyQualifiedErrorId -match 'AiUsageBarInvalidJson' })
+            $erro.Count | Should -Be 1
+            $erro[0].Exception.Message | Should -Match '\[segredo ocultado: github\] falhou'
+            $erro[0].Exception.Message | Should -Not -Match ('z' * 10)
+        }
+
+        It 'com -ErrorAction Stop, chaves que diferem só por maiúsculas geram um único erro' {
+            Mock Resolve-AiUsageBarCommand -ModuleName AgentTools { 'ai-usagebar-mock.exe' }
+            Mock Get-AiUsageBarPayload -ModuleName AgentTools {
+                [pscustomobject]@{ ExitCode = 0; Stdout = '{"a":1,"A":2}'; Stderr = '' }
+            }
+            $mensagem = $null
+            try { Get-AiUsage -ErrorAction Stop }
+            catch { $mensagem = $_.Exception.Message }
+            [regex]::Matches($mensagem, 'não é JSON válido').Count | Should -Be 1
+        }
+
+        It 'chave repetida descartada pelo ConvertFrom-Json não invalida o payload' {
+            Mock Resolve-AiUsageBarCommand -ModuleName AgentTools { 'ai-usagebar-mock.exe' }
+            Mock Get-AiUsageBarPayload -ModuleName AgentTools {
+                $json = '{"schema_version":1,"metadata":{"a":1,"A":2},"metadata":{},"entries":[]}'
+                [pscustomobject]@{ ExitCode = 0; Stdout = $json; Stderr = '' }
+            }
+            Get-AiUsage -ErrorAction Stop | Should -BeExactly '(nenhuma conta)'
+        }
+
+        It 'chaves que diferem só por maiúsculas não vazam em saída, -ErrorVariable nem $Error' {
+            Mock Resolve-AiUsageBarCommand -ModuleName AgentTools { 'ai-usagebar-mock.exe' }
+            $tokenFalso = 'gh' + 'p_' + ('z' * 30)
+            $global:AiuMockJson = '{"' + $tokenFalso + 'a": 1, "' + $tokenFalso + 'A": 2}'
+            Mock Get-AiUsageBarPayload -ModuleName AgentTools {
+                [pscustomobject]@{ ExitCode = 0; Stdout = $global:AiuMockJson; Stderr = '' }
+            }
+            $global:Error.Clear()
+            $capturados = $null
+            $tudo = @(Get-AiUsage -ErrorAction Continue -ErrorVariable capturados 2>&1)
+            @($tudo | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) | Should -BeNullOrEmpty
+            $tudo[0].FullyQualifiedErrorId | Should -Match 'AiUsageBarInvalidJson'
+            $registrado = (@($tudo) + @($capturados) + @($global:Error) | ForEach-Object { [string]$_ }) -join "`n"
+            $registrado | Should -Not -Match ('z' * 10)
+        }
+
         It 'com stdout vazio e exit 0, Write-Error limpo com AiUsageBarInvalidJson' {
             Mock Resolve-AiUsageBarCommand -ModuleName AgentTools { 'ai-usagebar-mock.exe' }
             Mock Get-AiUsageBarPayload -ModuleName AgentTools {
