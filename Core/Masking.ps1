@@ -8,7 +8,7 @@ $script:IcpSegredos = @(
     ,@('-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----', '[segredo ocultado: chave-privada]')
     ,@('(?m)(?:^[A-Za-z0-9+/=]+[ \t]*\r?\n)*-----END [A-Z0-9 ]*PRIVATE KEY-----', '[segredo ocultado: chave-privada]')
     ,@('-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?![\s\S]*-----END [A-Z0-9 ]*PRIVATE KEY-----)[\s\S]*', '[segredo ocultado: chave-privada]')
-    ,@('\bghs_[A-Za-z0-9\.\-_]{36,}', '[segredo ocultado: github]')
+    ,@('ghs_[A-Za-z0-9\.\-_]{36,}', '[segredo ocultado: github]')
     ,@('\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})', '[segredo ocultado: github]')
     ,@('\bsk-[A-Za-z0-9_-]{20,}', '[segredo ocultado: chave-sk]')
     ,@('\bnvapi-[A-Za-z0-9_-]{20,}', '[segredo ocultado: nvidia]')

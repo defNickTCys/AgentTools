@@ -282,16 +282,17 @@ function Format-AiUsageSafeText {
     )
     if ([string]::IsNullOrWhiteSpace($Text)) { return '' }
     $limpo = ($Text -replace '\s+', ' ').Trim()
-    if (Get-Command -Name 'Hide-IcpSegredo' -ErrorAction Ignore) {
-        try {
-            $contagem = 0
-            $limpo = Hide-IcpSegredo -Text $limpo -Contagem ([ref]$contagem)
-        }
-        catch {
-            return '[segredo ocultado: mascara-indisponivel]'
-        }
+    # Só confia no Hide-IcpSegredo do próprio módulo: sem Masking carregado, uma função global
+    # homônima não vale; -CommandType Function ignora aliases homônimos.
+    $mascarar = Get-Command -Name 'Hide-IcpSegredo' -CommandType Function -ErrorAction Ignore
+    if (-not $script:AgentToolsCoreModules.Contains('Masking') -or -not $mascarar) {
+        return '[segredo ocultado: mascara-indisponivel]'
     }
-    else {
+    try {
+        $contagem = 0
+        $limpo = & $mascarar -Text $limpo -Contagem ([ref]$contagem)
+    }
+    catch {
         return '[segredo ocultado: mascara-indisponivel]'
     }
     $limpo = $limpo -replace '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '[email ocultado]'

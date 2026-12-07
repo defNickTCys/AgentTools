@@ -318,22 +318,33 @@ Describe 'ai-usage' {
             $erros[0].FullyQualifiedErrorId | Should -Match 'AiUsageBarInvalidJson'
         }
 
-        It 'com JSON inválido contendo um token falso, o token não vaza na mensagem de erro (fail-closed)' {
+        It 'mascara a mensagem da exceção do ConvertFrom-Json (fail-closed)' {
             Mock Resolve-AiUsageBarCommand -ModuleName AgentTools { 'ai-usagebar-mock.exe' }
-            # Chaves que diferem só por maiúsculas passam no JsonDocument, mas o ConvertFrom-Json
-            # falha repetindo as chaves (trecho do payload) na mensagem da exceção.
+            Mock Get-AiUsageBarPayload -ModuleName AgentTools {
+                [pscustomobject]@{ ExitCode = 0; Stdout = '{}'; Stderr = '' }
+            }
+            Mock ConvertFrom-Json -ModuleName AgentTools { throw ('gh' + 'p_' + ('z' * 30) + ' falhou') }
+            $tudo = @(Get-AiUsage -ErrorAction Continue 2>&1)
+            $erro = @($tudo | Where-Object { $_.FullyQualifiedErrorId -match 'AiUsageBarInvalidJson' })
+            $erro.Count | Should -Be 1
+            $erro[0].Exception.Message | Should -Match '\[segredo ocultado: github\] falhou'
+            $erro[0].Exception.Message | Should -Not -Match ('z' * 10)
+        }
+
+        It 'chaves que diferem só por maiúsculas não vazam em saída, -ErrorVariable nem $Error' {
+            Mock Resolve-AiUsageBarCommand -ModuleName AgentTools { 'ai-usagebar-mock.exe' }
             $tokenFalso = 'gh' + 'p_' + ('z' * 30)
             $global:AiuMockJson = '{"' + $tokenFalso + 'a": 1, "' + $tokenFalso + 'A": 2}'
             Mock Get-AiUsageBarPayload -ModuleName AgentTools {
                 [pscustomobject]@{ ExitCode = 0; Stdout = $global:AiuMockJson; Stderr = '' }
             }
-            $tudo = @(Get-AiUsage -ErrorAction Continue 2>&1)
+            $global:Error.Clear()
+            $capturados = $null
+            $tudo = @(Get-AiUsage -ErrorAction Continue -ErrorVariable capturados 2>&1)
             @($tudo | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) | Should -BeNullOrEmpty
-            $erros = @($tudo | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] })
-            $erros.Count | Should -Be 1
-            $erros[0].FullyQualifiedErrorId | Should -Match 'AiUsageBarInvalidJson'
-            $erros[0].Exception.Message | Should -Match 'não é JSON válido'
-            $erros[0].Exception.Message | Should -Not -Match ('z' * 10)
+            $tudo[0].FullyQualifiedErrorId | Should -Match 'AiUsageBarInvalidJson'
+            $registrado = (@($tudo) + @($capturados) + @($global:Error) | ForEach-Object { [string]$_ }) -join "`n"
+            $registrado | Should -Not -Match ('z' * 10)
         }
 
         It 'com stdout vazio e exit 0, Write-Error limpo com AiUsageBarInvalidJson' {

@@ -283,6 +283,13 @@ function Initialize-AgentToolsToolRegistry {
         }
     }
 
+    # Alias tem precedência sobre função: um alias homônimo sequestraria a função exportada.
+    foreach ($aliasStr in $aliasMap.Keys) {
+        if ($fnUniao.Contains($aliasStr)) {
+            throw "Alias '$aliasStr' de '$($aliasOrigem[$aliasStr])' colide com uma função exportada."
+        }
+    }
+
     return [pscustomobject]@{
         ExportedFunctions = @($fnUniao)
         Aliases           = $aliasMap

@@ -525,7 +525,6 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
         It 'Format-AiUsageSafeText falha fechado sem Hide-IcpSegredo disponível, devolvendo marcador' {
             InModuleScope AgentTools {
                 Import-AgentToolsTool -Name 'ai-usage'
-                $setAntes = $script:AgentToolsCoreModules.Contains('Masking')
                 try {
                     [void]$script:AgentToolsCoreModules.Remove('Masking')
                     Remove-Item Function:\Hide-IcpSegredo -ErrorAction Stop
@@ -541,6 +540,62 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
             }
         }
 
+        It 'Format-AiUsageSafeText ignora função e alias globais homônimos de Hide-IcpSegredo' {
+            function global:Invoke-MascaraFalsa { param($Text, $Contagem) $null = $Contagem; $Text }
+            function global:Hide-IcpSegredo { param($Text, $Contagem) $null = $Contagem; $Text }
+            try {
+                InModuleScope AgentTools {
+                    Import-AgentToolsTool -Name 'ai-usage'
+                    $token = 'gh' + 'p_' + ('A' * 30)
+                    Set-Alias -Name Hide-IcpSegredo -Value Invoke-MascaraFalsa -Scope Global
+                    Format-AiUsageSafeText -Text $token | Should -BeExactly '[segredo ocultado: github]'
+                    try {
+                        [void]$script:AgentToolsCoreModules.Remove('Masking')
+                        Format-AiUsageSafeText -Text $token | Should -BeExactly '[segredo ocultado: mascara-indisponivel]'
+                    }
+                    finally {
+                        [void]$script:AgentToolsCoreModules.Add('Masking')
+                    }
+                }
+            }
+            finally {
+                Remove-Item Alias:\Hide-IcpSegredo, Function:\Hide-IcpSegredo, Function:\Invoke-MascaraFalsa -ErrorAction Ignore
+            }
+        }
+
+        It 'alias homônimo de função exportada é rejeitado pelo registro de ferramentas' {
+            $raiz = Join-Path $env:TEMP ('at-alias-' + [guid]::NewGuid().ToString('N'))
+            $dir = Join-Path $raiz 'Tools\sombra'
+            $null = New-Item -ItemType Directory -Path $dir -Force
+            Set-Content -LiteralPath (Join-Path $dir 'sombra.ps1') -Value 'function Invoke-Sombra { }'
+            Set-Content -LiteralPath (Join-Path $dir 'tool.psd1') -Value @'
+@{
+    Name              = 'sombra'
+    Entrypoint        = 'sombra.ps1'
+    ExportedFunctions = @('Invoke-Sombra')
+    Aliases           = @{ 'Invoke-Sombra' = 'Invoke-Sombra' }
+}
+'@
+            try {
+                InModuleScope AgentTools -Parameters @{ Raiz = $raiz } {
+                    param($Raiz)
+                    $antes = $script:AgentToolsRoot
+                    try {
+                        $script:AgentToolsRoot = $Raiz
+                        { Initialize-AgentToolsToolRegistry } | Should -Throw '*colide*'
+                    }
+                    finally {
+                        $script:AgentToolsRoot = $antes
+                        $script:AgentToolsFunctionOwners.Remove('Invoke-Sombra')
+                        Remove-Item Function:\Invoke-Sombra -ErrorAction Ignore
+                    }
+                }
+            }
+            finally {
+                Remove-Item -LiteralPath $raiz -Recurse -Force -ErrorAction Ignore
+            }
+        }
+
         It 'token de instalação do GitHub App (~520 chars com . - _) é totalmente mascarado' {
             InModuleScope AgentTools {
                 $corpo = ('a' * 100) + '.' + ('b' * 100) + '-' + ('c' * 100) + '_' + ('d' * 213)
@@ -551,6 +606,9 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
                 $res | Should -BeExactly '[segredo ocultado: github]'
                 $res.Contains($tokenFalso) | Should -BeFalse
                 $c | Should -Be 1
+                # Colado a um prefixo com caractere de palavra também é mascarado:
+                Hide-IcpSegredo -Text ('installation_' + $tokenFalso) -Contagem ([ref]$c) |
+                    Should -BeExactly 'installation_[segredo ocultado: github]'
             }
         }
     }

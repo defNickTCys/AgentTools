@@ -36,7 +36,13 @@ function Invoke-AiUsageEngine {
     try {
         # Valida sintaxe JSON via .NET antes do ConvertFrom-Json para não poluir -ErrorVariable do chamador.
         $jsonDoc = [System.Text.Json.JsonDocument]::Parse($payload.Stdout)
-        $jsonDoc.Dispose()
+        try { $chavesOk = Test-AiUsageJsonChave -Element $jsonDoc.RootElement }
+        finally { $jsonDoc.Dispose() }
+        if (-not $chavesOk) {
+            # O erro do ConvertFrom-Json repetiria as chaves em -ErrorVariable/$Error: nem chega a ser gerado.
+            Write-Error -Message 'ai-usage: a saída do ai-usagebar não é JSON válido: há chave vazia ou chaves que diferem só em maiúsculas/minúsculas.' -ErrorId 'AiUsageBarInvalidJson'
+            return
+        }
         $dados = $payload.Stdout | ConvertFrom-Json -ErrorAction Stop
     }
     catch {
@@ -75,6 +81,30 @@ function Invoke-AiUsageEngine {
         }
     }
     return $saida
+}
+
+function Test-AiUsageJsonChave {
+    # False quando algum objeto tem chave vazia ou chaves que diferem só em maiúsculas/minúsculas,
+    # casos que o ConvertFrom-Json rejeita citando trechos do payload.
+    param(
+        [Parameter(Mandatory)][System.Text.Json.JsonElement]$Element
+    )
+    if ($Element.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+        $vistas = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($prop in $Element.EnumerateObject()) {
+            $nome = $prop.Name
+            if ($nome.Length -eq 0) { return $false }
+            if ($vistas.ContainsKey($nome) -and $vistas[$nome] -cne $nome) { return $false }
+            $vistas[$nome] = $nome
+            if (-not (Test-AiUsageJsonChave -Element $prop.Value)) { return $false }
+        }
+    }
+    elseif ($Element.ValueKind -eq [System.Text.Json.JsonValueKind]::Array) {
+        foreach ($item in $Element.EnumerateArray()) {
+            if (-not (Test-AiUsageJsonChave -Element $item)) { return $false }
+        }
+    }
+    return $true
 }
 
 function Resolve-AiUsageBarCommand {
