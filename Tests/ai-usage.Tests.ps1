@@ -536,3 +536,115 @@ Describe 'ai-usage' {
         }
     }
 }
+
+Describe 'Issue 19 - regressões' {
+    BeforeAll {
+        Import-Module "$PSScriptRoot/../AgentTools.psd1" -Force
+        InModuleScope AgentTools { Import-AgentToolsTool -Name 'ai-usage' }
+    }
+    It 'cita escalares ambíguos como strings' {
+        InModuleScope AgentTools {
+            foreach ($valor in @('true', 'FALSE', 'null', '123', '1.5', '1e3')) {
+                ConvertTo-AiUsageYamlScalar $valor | Should -Be "'$valor'"
+            }
+            ConvertTo-AiUsageYamlScalar 'plano' | Should -Be 'plano'
+        }
+    }
+    It 'preserva under, over e ahead no formato compacto' {
+        InModuleScope AgentTools {
+            foreach ($caso in @(@('under', 'u'), @('over', 'o'), @('ahead', 'a'))) {
+                $metrica = ConvertFrom-AiUsageMetric -Metric ([pscustomobject]@{ detail = "Resets in 1h · 25% elapsed · 18pts $($caso[0])" })
+                $metrica.ElapsedPercent | Should -Be 25
+                Get-AiUsagePaceToken $metrica | Should -Be "$($caso[1])18"
+            }
+        }
+    }
+    It 'não expõe valor numérico inválido na exceção' {
+        InModuleScope AgentTools {
+            $d = [pscustomobject]@{ entries = @([pscustomobject]@{ reset_credits = [pscustomobject]@{ available = 'valor-sensivel' } }) }
+            $resultado = ConvertFrom-AiUsagePayload $d -ErrorAction SilentlyContinue
+            $resultado[0].Credits | Should -BeNullOrEmpty
+            ConvertTo-AiUsageSafeInteger 42.5 | Should -Be 42
+            ConvertTo-AiUsageSafeInteger 'valor-sensivel' | Should -BeNullOrEmpty
+        }
+    }
+    It 'usa instalação local apenas para o nome padrão ausente do PATH' -Skip:(-not $IsWindows) {
+        InModuleScope AgentTools {
+            $anterior = $env:LOCALAPPDATA
+            $env:LOCALAPPDATA = Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))
+            try {
+                $dir = Join-Path $env:LOCALAPPDATA 'Programs/ai-usagebar'
+                $null = New-Item -ItemType Directory -Path $dir -Force
+                $exe = Join-Path $dir 'ai-usagebar.exe'
+                [IO.File]::WriteAllText($exe, '')
+                Mock Get-Command { $null }
+                Resolve-AiUsageBarCommand 'ai-usagebar' | Should -Be $exe
+                Resolve-AiUsageBarCommand 'inexistente' | Should -BeNullOrEmpty
+            } finally { Remove-Item -LiteralPath $env:LOCALAPPDATA -Recurse -Force; $env:LOCALAPPDATA = $anterior }
+        }
+    }
+    It 'interrompe processo travado e retorna erro de timeout' -Skip:(-not $IsWindows) {
+        $arquivo = Join-Path $env:TEMP ("aiu-timeout-" + [guid]::NewGuid().ToString('N') + '.cmd')
+        try {
+            [IO.File]::WriteAllText($arquivo, "@echo off`r`nping -n 10 127.0.0.1 >nul`r`n")
+            { Get-AiUsage -Executable $arquivo -TimeoutSeconds 1 -ErrorAction Stop } | Should -Throw '*tempo limite*'
+        } finally { Remove-Item -LiteralPath $arquivo -Force }
+    }
+}
+
+Describe 'Issue 19 - regressões da revisão' {
+    BeforeAll {
+        Import-Module "$PSScriptRoot/../AgentTools.psd1" -Force
+        InModuleScope AgentTools { Import-AgentToolsTool -Name 'ai-usage' }
+    }
+    It 'não inventa percentual para número inválido ou vazio' {
+        InModuleScope AgentTools {
+            foreach ($valor in @('segredo-numerico', '')) {
+                $m = ConvertFrom-AiUsageMetric ([pscustomobject]@{ percent = $valor }) -ErrorAction SilentlyContinue
+                $m.Percent | Should -BeNullOrEmpty
+                $m.Remaining | Should -BeNullOrEmpty
+            }
+            (ConvertFrom-AiUsageMetric ([pscustomobject]@{ percent = 42.5 })).Percent | Should -Be 42
+        }
+    }
+    It 'não registra data inválida no histórico de erros' {
+        InModuleScope AgentTools {
+            $antes = $Error.Count
+            ConvertTo-AiUsageUtcOffset 'data-sensivel-invalida' | Should -BeNullOrEmpty
+            $Error.Count | Should -Be $antes
+        }
+    }
+    It 'limita também a leitura quando um descendente mantém o pipe aberto' -Skip:(-not $IsWindows) {
+        $arquivo = Join-Path $env:TEMP ("aiu-pipe-" + [guid]::NewGuid().ToString('N') + '.cmd')
+        try {
+            [IO.File]::WriteAllText($arquivo, "@echo off`r`nstart /b ping -n 6 127.0.0.1`r`n")
+            $inicio = [Diagnostics.Stopwatch]::StartNew()
+            { Get-AiUsage -Executable $arquivo -TimeoutSeconds 1 -ErrorAction Stop } | Should -Throw '*tempo limite*'
+            $inicio.Elapsed.TotalSeconds | Should -BeLessThan 4
+        } finally { Remove-Item -LiteralPath $arquivo -Force }
+    }
+    It 'executa arquivo ps1 informado explicitamente' {
+        $arquivo = Join-Path $env:TEMP ("aiu-script-" + [guid]::NewGuid().ToString('N') + '.ps1')
+        try {
+            [IO.File]::WriteAllText($arquivo, "'{0}'" -f '{"schema_version":1,"entries":[]}')
+            Get-AiUsage -Executable $arquivo | Should -Be '(nenhuma conta)'
+        } finally { Remove-Item -LiteralPath $arquivo -Force }
+    }
+    It 'executa o cmd correto em diretório com vírgula' -Skip:(-not $IsWindows) {
+        $base = Join-Path $env:TEMP ("aiu-pontuacao-" + [guid]::NewGuid().ToString('N'))
+        try {
+            $dir = Join-Path $base 'a,b'
+            $null = New-Item -ItemType Directory -Path $dir -Force
+            $arquivo = Join-Path $dir 'fake.cmd'
+            [IO.File]::WriteAllText($arquivo, '@echo {"schema_version":1,"entries":[]}')
+            Get-AiUsage -Executable $arquivo | Should -Be '(nenhuma conta)'
+        } finally { Remove-Item -LiteralPath $base -Recurse -Force }
+    }
+    It 'recusa metacaracteres em caminho de script cmd' -Skip:(-not $IsWindows) {
+        InModuleScope AgentTools {
+            $r = Get-AiUsageBarPayload -CommandPath 'C:\temp\a&b.cmd' -TimeoutSeconds 1
+            $r.ExitCode | Should -Be 1
+            $r.Stderr | Should -Match 'caracteres não permitidos'
+        }
+    }
+}

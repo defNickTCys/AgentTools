@@ -7,7 +7,7 @@
     'ai-usagebar usage --json', descarta os blocos 'sections' (a principal causa do inchaço da saída bruta) e
     normaliza cada conta do JSON: provedor/conta (preservando contas distintas do mesmo brand, como as duas
     contas Antigravity), janela (5h/7d/mo), percentual usado/restante, tempo para reset (extraído de
-    'Resets in ... · NN% elapsed · MMpts under|over' ou calculado de reset_at - fetched_at), pacing e
+    'Resets in ... · NN% elapsed · MMpts under|over|ahead' ou calculado de reset_at - fetched_at), pacing e
     créditos de reset disponíveis (rc).
 
     A saída é uma única string compacta, sem Write-Host, compatível com o pipeline do PowerShell e com o
@@ -30,6 +30,8 @@
     short_name da entrada (busca por substring). Exemplos: 'antigravity', 'aga', 'Claude'.
     .PARAMETER Executable
     Nome ou caminho do executável ai-usagebar. Padrão: 'ai-usagebar'.
+    .PARAMETER TimeoutSeconds
+    Limite de tempo da coleta em segundos (padrão: 30).
     .OUTPUTS
     System.String: a string formatada no formato escolhido, sem poluição de Write-Host.
     .EXAMPLE
@@ -57,7 +59,8 @@
         [string]$Format = 'compact',
         [switch]$Clip,
         [string]$Provider = '',
-        [string]$Executable = 'ai-usagebar'
+        [string]$Executable = 'ai-usagebar',
+        [ValidateRange(1, 3600)][int]$TimeoutSeconds = 30
     )
     try {
         Import-AgentToolsTool -Name 'ai-usage'
@@ -71,6 +74,7 @@
         Clip       = [bool]$Clip
         Provider   = $Provider
         Executable = $Executable
+        TimeoutSeconds = $TimeoutSeconds
     }
     Invoke-AiUsageEngine @paramsAiUsage
 }

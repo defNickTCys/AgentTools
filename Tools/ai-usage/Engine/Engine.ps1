@@ -9,18 +9,23 @@ function Invoke-AiUsageEngine {
         [string]$Format = 'compact',
         [bool]$Clip = $false,
         [string]$Provider = '',
-        [string]$Executable = 'ai-usagebar'
+        [string]$Executable = 'ai-usagebar',
+        [int]$TimeoutSeconds = 30
     )
 
     # 1. Resolve o executável (nome no PATH ou caminho informado).
     $cmdPath = Resolve-AiUsageBarCommand -Executable $Executable
     if ([string]::IsNullOrEmpty($cmdPath)) {
-        Write-Error -Message "ai-usage: o executável '$Executable' não foi encontrado no PATH. Instale o ai-usagebar ou informe o caminho completo com -Executable." -ErrorId 'AiUsageBarNotFound'
+        Write-Error -Message "ai-usage: o executável '$Executable' não foi encontrado ou sua instalação automática não é confiável. Instale o ai-usagebar ou informe o caminho completo com -Executable." -ErrorId 'AiUsageBarNotFound'
         return
     }
 
     # 2. Executa a coleta e trata falhas de execução, JSON inválido e quebra de contrato.
-    $payload = Get-AiUsageBarPayload -CommandPath $cmdPath
+    $payload = Get-AiUsageBarPayload -CommandPath $cmdPath -TimeoutSeconds $TimeoutSeconds
+    if ($payload.TimedOut) {
+        Write-Error -Message "ai-usage: coleta excedeu o tempo limite de $TimeoutSeconds segundos." -ErrorId 'AiUsageBarTimeout'
+        return
+    }
     if ($payload.ExitCode -ne 0) {
         $detalheBruto = ([string]$payload.Stderr).Trim()
         if ([string]::IsNullOrEmpty($detalheBruto)) { $detalheBruto = ([string]$payload.Stdout).Trim() }
@@ -125,50 +130,72 @@ function Resolve-AiUsageBarCommand {
     }
     $cmd = Get-Command -Name $Executable -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($cmd -and -not [string]::IsNullOrEmpty($cmd.Source)) { return $cmd.Source }
+    if ($IsWindows -and $Executable -eq 'ai-usagebar' -and $env:LOCALAPPDATA) {
+        $fallback = Join-Path $env:LOCALAPPDATA 'Programs/ai-usagebar/ai-usagebar.exe'
+        if (Test-Path -LiteralPath $fallback -PathType Leaf) {
+            # Não seguir redirecionamentos nas partes específicas da instalação automática.
+            $atual = Get-Item -LiteralPath $fallback -Force -ErrorAction SilentlyContinue
+            for ($i = 0; $i -lt 3 -and $null -ne $atual; $i++) {
+                if ($atual.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $null }
+                $atual = Get-Item -LiteralPath ([IO.Path]::GetDirectoryName($atual.FullName)) -Force -ErrorAction SilentlyContinue
+                if ($null -eq $atual) { return $null }
+            }
+            return $fallback
+        }
+    }
     return $null
 }
 
 function Get-AiUsageBarPayload {
-    # Executa 'ai-usagebar usage --json' forçando UTF-8 na captura para preservar símbolos (ex.: '·') mesmo em CP850.
-    param(
-        [Parameter(Mandatory)][string]$CommandPath
-    )
-    $encAntes = $null
-    $alterouEnc = $false
+    param([Parameter(Mandatory)][string]$CommandPath, [int]$TimeoutSeconds = 30)
+    $process = [System.Diagnostics.Process]::new()
     try {
-        $encAntes = [Console]::OutputEncoding
-        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-        $alterouEnc = $true
+        $info = $process.StartInfo
+        $info.FileName = $CommandPath
+        if ($IsWindows -and $CommandPath -match '\.(cmd|bat)$') {
+            if ($CommandPath -match '[&|<>^%!]') {
+                return [pscustomobject]@{ TimedOut = $false; ExitCode = 1; Stdout = ''; Stderr = 'Caminho de script contém caracteres não permitidos.' }
+            }
+            $info.FileName = $env:ComSpec
+            $info.Arguments = "/d /s /c `"`"$CommandPath`" usage --json`""
+        }
+        elseif ($CommandPath -match '\.ps1$') {
+            $info.FileName = (Get-Process -Id $PID).Path
+            $info.ArgumentList.Add('-NoProfile')
+            $info.ArgumentList.Add('-NoLogo')
+            $info.ArgumentList.Add('-File')
+            $info.ArgumentList.Add($CommandPath)
+        }
+        if (-not ($IsWindows -and $CommandPath -match '\.(cmd|bat)$')) {
+            $info.ArgumentList.Add('usage')
+            $info.ArgumentList.Add('--json')
+        }
+        $info.UseShellExecute = $false
+        $info.CreateNoWindow = $true
+        $info.RedirectStandardOutput = $true
+        $info.RedirectStandardError = $true
+        $info.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
+        $info.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
+        $relogio = [Diagnostics.Stopwatch]::StartNew()
+        $iniciado = $process.Start()
+        $outTask = $process.StandardOutput.ReadToEndAsync()
+        $errTask = $process.StandardError.ReadToEndAsync()
+        while (-not $process.HasExited -and $relogio.ElapsedMilliseconds -lt ($TimeoutSeconds * 1000)) {
+            $null = $process.WaitForExit(100)
+        }
+        $restante = [Math]::Max(0, ($TimeoutSeconds * 1000) - $relogio.ElapsedMilliseconds)
+        if (-not $process.HasExited -or -not [Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($outTask, $errTask), [int]$restante)) {
+            return [pscustomobject]@{ TimedOut = $true; ExitCode = 1; Stdout = ''; Stderr = '' }
+        }
+        return [pscustomobject]@{ TimedOut = $false; ExitCode = $process.ExitCode; Stdout = $outTask.GetAwaiter().GetResult(); Stderr = $errTask.GetAwaiter().GetResult() }
     }
     catch {
-        $alterouEnc = $false
-    }
-    $captura = @()
-    $exitCode = 0
-    $erroExec = ''
-    try {
-        $captura = & $CommandPath usage --json 2>&1
-        $exitCode = if ($null -ne $LASTEXITCODE) { [int]$LASTEXITCODE } else { 0 }
-    }
-    catch {
-        $exitCode = 1
-        $erroExec = $_.Exception.Message
+        return [pscustomobject]@{ TimedOut = $false; ExitCode = 1; Stdout = ''; Stderr = 'Não foi possível iniciar a coleta.' }
     }
     finally {
-        if ($alterouEnc -and $null -ne $encAntes) {
-            try { [Console]::OutputEncoding = $encAntes } catch { $null = $_ }
+        if ($iniciado -and -not $process.HasExited) {
+            try { $process.Kill($true) } catch { $null = $_ }
         }
-    }
-    $stdout = [string]::Join("`n", @($captura | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { [string]$_ }))
-    $stderr = if (-not [string]::IsNullOrEmpty($erroExec)) {
-        $erroExec
-    }
-    else {
-        [string]::Join("`n", @($captura | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { [string]$_ }))
-    }
-    return [pscustomobject]@{
-        ExitCode = $exitCode
-        Stdout   = $stdout
-        Stderr   = $stderr
+        $process.Dispose()
     }
 }

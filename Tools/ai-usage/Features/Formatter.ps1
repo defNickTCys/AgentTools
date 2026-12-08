@@ -81,6 +81,7 @@ function Get-AiUsagePaceToken {
     $letra = switch ($Metric.Pacing) {
         'under' { 'u' }
         'over' { 'o' }
+        'ahead' { 'a' }
         default { '' }
     }
     if ([string]::IsNullOrEmpty($letra)) { return '' }
@@ -122,7 +123,7 @@ function ConvertTo-AiUsageYamlKey {
     # Chave YAML: rótulos com dígito inicial, espaço ou caracteres especiais precisam de aspas simples.
     param([string]$Chave)
     if ([string]::IsNullOrEmpty($Chave)) { return "''" }
-    if ($Chave -notmatch '^[A-Za-z_][A-Za-z0-9_-]*$') {
+    if ($Chave -notmatch '^[A-Za-z_][A-Za-z0-9_-]*$' -or $Chave -match '^(?i:true|false|null|yes|no|on|off)$') {
         return "'$($Chave -replace "'", "''")'"
     }
     return $Chave
@@ -132,6 +133,7 @@ function ConvertTo-AiUsageYamlScalar {
     # Escala um valor como escalar YAML: texto simples direto, demais valores entre aspas escapadas.
     param([string]$Valor)
     if ([string]::IsNullOrEmpty($Valor)) { return "''" }
+    if ($Valor -match '^(?i:true|false|null|yes|no|on|off|~)$' -or $Valor -match '^[0-9]') { return "'$Valor'" }
     if ($Valor -match '^[A-Za-z0-9][A-Za-z0-9_@./ +()-]*$' -and $Valor -notmatch ': ' -and -not $Valor.EndsWith(':')) {
         return $Valor
     }

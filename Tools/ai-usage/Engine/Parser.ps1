@@ -37,7 +37,7 @@ function ConvertFrom-AiUsagePayload {
         $credits = 0
         if ($entry.PSObject.Properties['reset_credits'] -and $null -ne $entry.reset_credits -and
             $entry.reset_credits.PSObject.Properties['available']) {
-            $credits = [int]$entry.reset_credits.available
+            $credits = (ConvertTo-AiUsageSafeInteger -Value $entry.reset_credits.available -Int64:$false)
         }
 
         $metricsBrutas = @()
@@ -114,7 +114,7 @@ function ConvertFrom-AiUsageMetric {
 
     $percent = $null
     if ($Metric.PSObject.Properties['percent'] -and $null -ne $Metric.percent) {
-        $percent = [int]$Metric.percent
+        $percent = (ConvertTo-AiUsageSafeInteger -Value $Metric.percent -Int64:$false)
     }
     $restante = $null
     if ($null -ne $percent) {
@@ -139,11 +139,11 @@ function ConvertFrom-AiUsageMetric {
     $elapsed = $null
     $pacing = ''
     $pacingPoints = $null
-    if ($detail -match 'Resets\s+in\s+(?<t>[^·]+?)\s*·\s*(?<e>\d+)\s*%\s*elapsed\s*·\s*(?<p>\d+)\s*pts\s+(?<d>under|over)') {
+    if ($detail -match 'Resets\s+in\s+(?<t>[^·]+?)\s*·\s*(?<e>\d+)\s*%\s*elapsed\s*·\s*(?<p>\d+)\s*pts\s+(?<d>under|over|ahead)') {
         $resetsIn = ($Matches['t'] -replace '\s+', '')
-        $elapsed = [int]$Matches['e']
+        $elapsed = (ConvertTo-AiUsageSafeInteger -Value $Matches['e'] -Int64:$false)
         $pacing = $Matches['d']
-        $pacingPoints = [int]$Matches['p']
+        $pacingPoints = (ConvertTo-AiUsageSafeInteger -Value $Matches['p'] -Int64:$false)
     }
     elseif ($detail -match 'Resets\s+in\s+(?<t>[^·]+?)$') {
         $resetsIn = ($Matches['t'] -replace '\s+', '')
@@ -155,7 +155,7 @@ function ConvertFrom-AiUsageMetric {
 
     $windowSecs = $null
     if ($Metric.PSObject.Properties['window_secs'] -and $null -ne $Metric.window_secs) {
-        $windowSecs = [int64]$Metric.window_secs
+        $windowSecs = (ConvertTo-AiUsageSafeInteger -Value $Metric.window_secs -Int64:$true)
     }
     $labelBruto = ''
     if ($Metric.PSObject.Properties['label'] -and $null -ne $Metric.label) {
@@ -215,7 +215,9 @@ function ConvertTo-AiUsageUtcOffset {
     $texto = ([string]$Value).Trim()
     if ([string]::IsNullOrEmpty($texto)) { return $null }
     $styles = [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal
-    return [DateTimeOffset]::Parse($texto, [System.Globalization.CultureInfo]::InvariantCulture, $styles)
+    $resultado = [DateTimeOffset]::MinValue
+    if ([DateTimeOffset]::TryParse($texto, [System.Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$resultado)) { return $resultado }
+    return $null
 }
 
 function Get-AiUsageResetsIn {
@@ -301,4 +303,18 @@ function Format-AiUsageSafeText {
         $limpo = $limpo.Substring(0, $MaxLength) + '…'
     }
     return $limpo
+}
+
+function ConvertTo-AiUsageSafeInteger {
+    param($Value, [bool]$Int64 = $false)
+    $numero = [decimal]0
+    $estilo = [Globalization.NumberStyles]::Float
+    if (-not [decimal]::TryParse([string]$Value, $estilo, [Globalization.CultureInfo]::InvariantCulture, [ref]$numero)) { return $null }
+    $numero = [Math]::Round($numero, 0, [MidpointRounding]::ToEven)
+    if ($Int64) {
+        if ($numero -lt [long]::MinValue -or $numero -gt [long]::MaxValue) { return $null }
+        return [long]$numero
+    }
+    if ($numero -lt [int]::MinValue -or $numero -gt [int]::MaxValue) { return $null }
+    return [int]$numero
 }
