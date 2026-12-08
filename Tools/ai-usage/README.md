@@ -49,7 +49,7 @@ preserva:
 - **Janela e família**: `window_secs` convertido em rótulo curto (`5h`, `7d`, `mo` para janelas mensais, inclusive quando `Monthly` vem sem `window_secs`). Quando uma conta tem múltiplas famílias com a mesma janela (ex.: `Gemini` e `Claude & GPT OSS` no Antigravity), a família é abreviada (`Gem 5h`, `Gem 7d`, `C&G 5h`, `C&G 7d`) para desambiguar todos os formatos e manter chaves únicas no YAML.
 - **Usado/restante**: `percent` é o percentual usado; o restante é `100 - percent` (limitado a 0..100).
 - **Tempo para reset**:
-  - quando o `detail` contém `Resets in ... · NN% elapsed · MMpts under|over`, extrai `resets_in`,
+  - quando o `detail` contém `Resets in ... · NN% elapsed · MMpts under|over|ahead`, extrai `resets_in`,
     `elapsed_percent` e o pacing (`under`/`over` + pontos);
   - quando o `detail` vem vazio, calcula `resets_in` (ex.: `4h59m`, `6d23h`, `1d7h`) a partir de
     `reset_at - fetched_at`, com fallback para `UtcNow` quando `fetched_at` está ausente.
@@ -111,3 +111,7 @@ A suíte está em `Tests/ai-usage.Tests.ps1` com a fixture sanitizada
 ```powershell
 pwsh -NoProfile -NoLogo -Command "Import-Module Pester -MinimumVersion 5.0; Invoke-Pester -Path .\Tests"
 ```
+
+A coleta tem limite de 30 segundos, configurável com `-TimeoutSeconds` (1 a 3600). No Windows, quando o nome padrão não está no PATH, é usado `%LOCALAPPDATA%\Programs\ai-usagebar\ai-usagebar.exe`, se existir. Um `-Executable` diferente é resolvido exclusivamente pelo caminho ou PATH informado.
+
+Se o processo principal já tiver terminado, um descendente que mantenha os canais de saída abertos pode continuar ativo após o tempo limite.
