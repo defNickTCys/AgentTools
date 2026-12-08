@@ -2,14 +2,17 @@
 #   pwsh -NoProfile -NoLogo -Command "Import-Module Pester -MinimumVersion 5.0; Invoke-Pester <este arquivo>"
 
 BeforeAll {
-    $__mod = if ($env:AGENTTOOLS_TEST_MODULE) { $env:AGENTTOOLS_TEST_MODULE } else { Join-Path $PSScriptRoot '..\AgentTools.psd1' }
+    $__mod = if ($env:AGENTTOOLS_TEST_MODULE) { $env:AGENTTOOLS_TEST_MODULE } else { Join-Path $PSScriptRoot '../AgentTools.psd1' }
     Import-Module $__mod -Force
     $env:AGENTTOOLS_ICP_LOGDIR = Join-Path $env:TEMP "aiu-tests-$([guid]::NewGuid().ToString('N'))"
     $env:AGENTTOOLS_ICP_NOSTATUS = '1'
     $script:SshAntes = $env:SSH_CONNECTION
     $env:SSH_CONNECTION = $null
+    # Backend forçado para o Set-Clipboard mockado: os testes de -Clip valem em qualquer SO.
+    $script:ClipAntes = $env:AGENTTOOLS_CLIPBOARD
+    $env:AGENTTOOLS_CLIPBOARD = 'setclipboard'
 
-    $global:AiuFixtureJson = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Fixtures\ai-usagebar.sample.json'))
+    $global:AiuFixtureJson = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Fixtures/ai-usagebar.sample.json'))
     $global:AiuTesteClip = $null
 
     # Mocks de módulo válidos para o arquivo inteiro (como no icp.Tests.ps1).
@@ -22,6 +25,7 @@ AfterAll {
         Remove-Item $env:AGENTTOOLS_ICP_LOGDIR -Recurse -Force -ErrorAction Ignore
     }
     $env:SSH_CONNECTION = $script:SshAntes
+    $env:AGENTTOOLS_CLIPBOARD = $script:ClipAntes
     Remove-Variable AiuFixtureJson -Scope Global -ErrorAction Ignore
     Remove-Variable AiuTesteClip -Scope Global -ErrorAction Ignore
     Remove-Variable AiuMockJson -Scope Global -ErrorAction Ignore
@@ -396,7 +400,7 @@ Describe 'ai-usage' {
     }
 
     Context 'Captura nativa em UTF-8 (sem mock de Get-AiUsageBarPayload)' {
-        It 'preserva pacing com símbolo · mesmo quando Console::OutputEncoding está em CP850' {
+        It 'preserva pacing com símbolo · mesmo quando Console::OutputEncoding está em CP850' -Skip:(-not $IsWindows) {
             $tmpDir = Join-Path $env:TEMP ("aiu-cmd-test-" + [guid]::NewGuid().ToString('N'))
             $null = New-Item -ItemType Directory -Path $tmpDir -Force
             $jsonPath = Join-Path $tmpDir 'payload.json'
@@ -524,7 +528,7 @@ Describe 'ai-usage' {
 
     Context 'Fixture sanitizada' {
         It 'existe, tem mais de 6.000 caracteres e não contém dados pessoais' {
-            $caminho = Join-Path $PSScriptRoot 'Fixtures\ai-usagebar.sample.json'
+            $caminho = Join-Path $PSScriptRoot 'Fixtures/ai-usagebar.sample.json'
             Test-Path -LiteralPath $caminho -PathType Leaf | Should -BeTrue
             $bruto = [IO.File]::ReadAllText($caminho)
             $bruto.Length | Should -BeGreaterThan 6000
@@ -612,6 +616,33 @@ Describe 'Issue 19 - regressões da revisão' {
             $antes = $Error.Count
             ConvertTo-AiUsageUtcOffset 'data-sensivel-invalida' | Should -BeNullOrEmpty
             $Error.Count | Should -Be $antes
+        }
+    }
+    It 'fallback do Resolve-AiUsageBarCommand não registra erro silencioso em $Error (regressão Ignore vs SilentlyContinue)' {
+        InModuleScope AgentTools {
+            $anterior = $env:LOCALAPPDATA
+            $pathAnterior = $env:PATH
+            $base = Join-Path $env:TEMP ("aiu-fallback-" + [guid]::NewGuid().ToString('N'))
+            try {
+                $env:PATH = ''
+                $env:LOCALAPPDATA = $base
+                if ($IsWindows) {
+                    $dir = Join-Path $base 'Programs/ai-usagebar'
+                    $null = New-Item -ItemType Directory -Path $dir -Force
+                    $exe = Join-Path $dir 'ai-usagebar.exe'
+                    [IO.File]::WriteAllText($exe, '')
+                }
+                $global:Error.Clear()
+                Resolve-AiUsageBarCommand 'executável-inexistente-aiu-testes' | Should -BeNullOrEmpty
+                if ($IsWindows) { Resolve-AiUsageBarCommand 'ai-usagebar' | Should -BeExactly $exe }
+                else { Resolve-AiUsageBarCommand 'ai-usagebar' | Should -BeNullOrEmpty }
+                $global:Error.Count | Should -BeExactly 0
+            }
+            finally {
+                $env:LOCALAPPDATA = $anterior
+                $env:PATH = $pathAnterior
+                if (Test-Path -LiteralPath $base) { Remove-Item -LiteralPath $base -Recurse -Force }
+            }
         }
     }
     It 'limita também a leitura quando um descendente mantém o pipe aberto' -Skip:(-not $IsWindows) {

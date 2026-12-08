@@ -36,10 +36,21 @@ function Get-IcpAmbienteInfo {
     $dir = $loc.Path
     $git = Get-IcpGitBranch -Location $loc
     $pwdDef = [bool][Environment]::GetEnvironmentVariable('PWD')
-    $admin = try {
-        ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
-            [Security.Principal.WindowsBuiltInRole]::Administrator)
-    } catch { $false }
+    $admin = if ($IsWindows) {
+        try {
+            ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+                [Security.Principal.WindowsBuiltInRole]::Administrator)
+        } catch { $false }
+    } else {
+        # Linux/macOS: WindowsIdentity lança PlatformNotSupportedException fora do Windows;
+        # a detecção equivalente é root (uid 0). Não clobber $LASTEXITCODE do bloco do usuário.
+        $exitAntes = $global:LASTEXITCODE
+        try {
+            $PSNativeCommandUseErrorActionPreference = $false
+            ((& id -u 2>$null) -join '').Trim() -eq '0'
+        } catch { $false }
+        finally { $global:LASTEXITCODE = $exitAntes }
+    }
     $dataStr = $agora.ToString('yyyy-MM-dd HH:mm:ss')
     $fusoStr = $agora.ToString('zzz')
     $psStr = "$($PSVersionTable.PSVersion) $($PSVersionTable.PSEdition)"

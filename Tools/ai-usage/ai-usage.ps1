@@ -23,8 +23,10 @@
     válido), 'md' (tabela Markdown compacta) ou 'json' (JSON válido e compacto, ConvertTo-Json -Compress).
     Todos os formatos ficam abaixo de 1.000 caracteres para um conjunto típico de 5 contas e 15 métricas.
     .PARAMETER Clip
-    Copia a saída formatada para a área de transferência com Set-Clipboard. Ignorado em sessão SSH
-    (SSH_CONNECTION preenchida): a saída é entregue normalmente no stdout/pipeline.
+    Copia a saída formatada para a área de transferência com backend multiplataforma
+    (Set-Clipboard no Windows; wl-copy/xclip/xsel no Linux e pbcopy no macOS com sessão
+    gráfica). Ignorado em sessão SSH (SSH_CONNECTION preenchida) e em hosts headless/Linux
+    sem utilitário de clipboard: a saída é entregue normalmente no stdout/pipeline.
     .PARAMETER Provider
     Filtro opcional, case-insensitive, por provedor ou conta: casa com id, brand, name, display_name ou
     short_name da entrada (busca por substring). Exemplos: 'antigravity', 'aga', 'Claude'.

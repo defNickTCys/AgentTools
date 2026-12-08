@@ -12,6 +12,7 @@
     [void]$script:AgentToolsCoreModules.Add('Loader')
     foreach ($fnName in @(
             'Initialize-AgentToolsLoader',
+            'Test-AgentToolsPathReparseOrLink',
             'Test-AgentToolsRelativeChildPath',
             'Test-AgentToolsScriptDefinition',
             'Import-AgentToolsCoreModule',
@@ -28,35 +29,57 @@
     }
 }
 
+function Test-AgentToolsPathReparseOrLink {
+    # Detecta reparse points do Windows (junção e symlink) e symlinks do Unix/macOS.
+    # Em Unix o GetAttributes segue o link (o alvo não marca ReparsePoint), então a detecção
+    # explícita de link usa LinkTarget (.NET 6+, presente no mínimo do módulo, PS 7.2).
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [switch]$File
+    )
+    try {
+        $info = if ($File) { [System.IO.FileInfo]::new($Path) } else { [System.IO.DirectoryInfo]::new($Path) }
+        if (($info.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { return $true }
+        return (-not [string]::IsNullOrEmpty($info.LinkTarget))
+    }
+    catch {
+        # Falha ao inspecionar (permissão, link órfão em race): falha fechada.
+        return $true
+    }
+}
+
 function Test-AgentToolsRelativeChildPath {
-    # Valida que RelativePath é relativo e permanece estritamente dentro de BaseDir (bloqueando traversal e reparse points).
+    # Valida que RelativePath é relativo e permanece estritamente dentro de BaseDir
+    # (bloqueando traversal, reparse points e symlinks em qualquer segmento do caminho).
     param(
         [Parameter(Mandatory)][string]$BaseDir,
         [Parameter(Mandatory)][string]$RelativePath
     )
     if ([string]::IsNullOrWhiteSpace($BaseDir) -or [string]::IsNullOrWhiteSpace($RelativePath)) { return $null }
     if ([System.IO.Path]::IsPathRooted($RelativePath)) { return $null }
-    $segNorm = $RelativePath -replace '/', '\'
-    foreach ($seg in ($segNorm -split '\\')) {
+    # Aceita '/' e '\' como separadores (os manifestos declaram caminhos de Windows);
+    # em Linux/macOS '\' não é separador, então a segmentação precisa cobrir os dois.
+    $segs = @($RelativePath -split '[\\/]')
+    foreach ($seg in $segs) {
         if ($seg -eq '..') { return $null }
     }
     try {
         $baseFull = [System.IO.Path]::GetFullPath($BaseDir)
         $basePrefix = $baseFull.TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
-        $targetFull = [System.IO.Path]::GetFullPath((Join-Path $baseFull $segNorm))
-        if (-not $targetFull.StartsWith($basePrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
-            return $null
-        }
         $cur = $baseFull
-        foreach ($seg in ($segNorm -split '\\')) {
+        foreach ($seg in $segs) {
             if ([string]::IsNullOrEmpty($seg) -or $seg -eq '.') { continue }
             $cur = Join-Path $cur $seg
-            if ([System.IO.File]::Exists($cur) -or [System.IO.Directory]::Exists($cur)) {
-                $attr = [System.IO.File]::GetAttributes($cur)
-                if (($attr -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
-                    return $null
-                }
+            if ([System.IO.File]::Exists($cur)) {
+                if (Test-AgentToolsPathReparseOrLink -Path $cur -File) { return $null }
             }
+            elseif ([System.IO.Directory]::Exists($cur)) {
+                if (Test-AgentToolsPathReparseOrLink -Path $cur) { return $null }
+            }
+        }
+        $targetFull = [System.IO.Path]::GetFullPath($cur)
+        if (-not $targetFull.StartsWith($basePrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            return $null
         }
         return $targetFull
     }
