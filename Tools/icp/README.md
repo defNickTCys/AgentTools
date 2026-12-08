@@ -113,7 +113,7 @@ São 23 parâmetros: 20 do modo de execução (`-ScriptBlock` na posição 0) e 
 
 ## Contrato do relatório (`versao="2"`)
 
-O contrato registra o resultado do bloco, o estado de cada comando, a duração total e os diagnósticos. Há três formatos, escolhidos com `-Format`:
+O contrato registra o resultado do bloco, o estado de cada comando, a duração total e os diagnósticos. Há cinco formatos, escolhidos com `-Format`:
 
 - **`xml`** (padrão): marcação no estilo XML, compacta e otimizada para leitura por modelos de linguagem.
 - **`json`**: JSON estrito, para *parsers* e automações.
@@ -149,9 +149,12 @@ A skill oficial do `icp` ensina agentes a montar blocos válidos e a ler o relat
   - [PreFlight.ps1](Engine/PreFlight.ps1): análise AST do pré-voo, metadados `#*` / `#* interactive` e guarda de cor nativa.
   - [Engine.ps1](Engine/Engine.ps1): motor isolado em módulo anônimo, captura com teto de memória, passthrough `-Interactive`, controle de `Ctrl+C` com relatório parcial garantido, limpeza de console e entrega.
 - `Features/`:
-  - [Report.ps1](Features/Report.ps1): modelo intermediário `versao="2"`, teto de disco, criação exclusiva e retenção de 7 dias.
+  - `Report/`: [ReportModel.ps1](Features/Report/ReportModel.ps1) (modelo intermediário `versao="2"`, metadados de ambiente e sanitização), [ReportLimits.ps1](Features/Report/ReportLimits.ps1) (tetos de captura/disco, deduplicação e truncamento) e [ReportDelivery.ps1](Features/Report/ReportDelivery.ps1) (entrega em clipboard, `-OutFile`, `-Stdout`, `icp-logs` exclusivo e retenção de 7 dias).
   - `Formatters/`: [Xml.ps1](Features/Formatters/Xml.ps1), [Json.ps1](Features/Formatters/Json.ps1), [Markdown.ps1](Features/Formatters/Markdown.ps1), [Yaml.ps1](Features/Formatters/Yaml.ps1) e [Toml.ps1](Features/Formatters/Toml.ps1).
-  - [StatusBar.ps1](Features/StatusBar.ps1): barra de status em C# com DEC Mode 2026.
+  - [StatusBar.ps1](Features/StatusBar.ps1): integração da barra de status DEC Mode 2026 com o helper C# externo.
   - [Compositor.ps1](Features/Compositor.ps1): compositor interativo linha a linha com `PSReadLine`.
   - [Help.ps1](Features/Help.ps1): painel visual de `icp -Help` e `-Full`.
+- `Native/`:
+  - [IcpStatusBar.cs](Native/IcpStatusBar.cs): implementação C# dedicada da barra de status DEC Mode 2026 (carregada e versionada sob demanda por `StatusBar.ps1`).
 - [Contracts/REPORT_CONTRACT.md](Contracts/REPORT_CONTRACT.md): contrato formal `versao="2"`.
+- [CHANGELOG.md](CHANGELOG.md): histórico de mudanças próprio do módulo `icp`.

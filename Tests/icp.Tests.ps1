@@ -3087,9 +3087,106 @@ icp -Stdout -NoStatus {
             foreach ($priv in 'Test-AgentToolsSecretAssignmentValue', 'Get-IcpStatementMeta', 'Test-IcpInterativoDireto',
                 'Format-IcpYamlScalar', 'Add-IcpYamlBlock', 'Format-IcpReportYaml',
                 'Format-IcpTomlString', 'Format-IcpTomlMultilineString', 'Format-IcpReportToml',
-                'Format-IcpMinimalStructuredReport', 'ConvertTo-IcpCommandOutput', 'Complete-IcpReportDelivery') {
+                'Format-IcpMinimalStructuredReport', 'ConvertTo-IcpCommandOutput', 'Complete-IcpReportDelivery',
+                'Get-IcpStatusBarSourcePath') {
                 $exp | Should -Not -Contain $priv
             }
+        }
+    }
+
+    Context 'Decomposição Report.ps1, C# dedicado e documentação própria (Issue #18)' {
+        It 'decompõe Report.ps1 em ReportModel, ReportLimits e ReportDelivery declarados em tool.psd1' {
+            $modBase = (Get-Module AgentTools).ModuleBase
+            $icpDir = Join-Path $modBase 'Tools\icp'
+            Test-Path -LiteralPath (Join-Path $icpDir 'Features\Report.ps1') | Should -BeFalse
+            foreach ($rel in @(
+                'Features\Report\ReportModel.ps1',
+                'Features\Report\ReportLimits.ps1',
+                'Features\Report\ReportDelivery.ps1',
+                'Native\IcpStatusBar.cs',
+                'README.md',
+                'CHANGELOG.md'
+            )) {
+                Test-Path -LiteralPath (Join-Path $icpDir $rel) -PathType Leaf | Should -BeTrue
+            }
+
+            $manifest = Import-PowerShellDataFile -LiteralPath (Join-Path $icpDir 'tool.psd1')
+            $files = @($manifest.Files)
+            $files | Should -Not -Contain 'Features\Report.ps1'
+            $files | Should -Contain 'Features\Report\ReportModel.ps1'
+            $files | Should -Contain 'Features\Report\ReportLimits.ps1'
+            $files | Should -Contain 'Features\Report\ReportDelivery.ps1'
+            $files.IndexOf('Features\Report\ReportModel.ps1') | Should -BeLessThan $files.IndexOf('Features\Report\ReportLimits.ps1')
+            $files.IndexOf('Features\Report\ReportLimits.ps1') | Should -BeLessThan $files.IndexOf('Features\Report\ReportDelivery.ps1')
+        }
+
+        It 'remove blocos C# inline de Tools/icp/*.ps1 e compila IcpStatusBar a partir de Native/IcpStatusBar.cs' {
+            $modBase = (Get-Module AgentTools).ModuleBase
+            $psFiles = Get-ChildItem -LiteralPath (Join-Path $modBase 'Tools\icp') -Recurse -File -Filter '*.ps1'
+            foreach ($f in $psFiles) {
+                $conteudo = [IO.File]::ReadAllText($f.FullName)
+                $conteudo | Should -Not -Match '(?ms)namespace\s+\S+\s*\{[^}]*public\s+(?:sealed\s+|static\s+)?class\s+'
+            }
+
+            InModuleScope AgentTools {
+                $srcPath = Get-IcpStatusBarSourcePath
+                $srcPath | Should -Not -BeNullOrEmpty
+                $srcPath | Should -Match 'Native[\\/]IcpStatusBar\.cs$'
+                Test-Path -LiteralPath $srcPath -PathType Leaf | Should -BeTrue
+                Initialize-IcpStatusBar | Should -BeTrue
+                $sbType = Get-IcpStatusBarType
+                $sbType | Should -Not -BeNullOrEmpty
+                $sbType::BuildBar(1, 3) | Should -BeExactly '╺────'
+            }
+        }
+
+        It 'mantém paridade nos 5 formatos públicos entre clipboard e -OutFile e preserva -Stdout e icp-logs' {
+            $normalize = {
+                param([string]$Txt)
+                $n = $Txt -replace 'ms_total="\d+"', 'ms_total="0"'
+                $n = $n -replace 'ms="\d+"', 'ms="0"'
+                $n = $n -replace '"ms_total":\s*\d+', '"ms_total": 0'
+                $n = $n -replace '"ms":\s*\d+', '"ms": 0'
+                $n = $n -replace 'ms_total:\s*\d+', 'ms_total: 0'
+                $n = $n -replace '(\s+)ms:\s*\d+', '${1}ms: 0'
+                $n = $n -replace 'ms_total = \d+', 'ms_total = 0'
+                $n = $n -replace 'ms = \d+', 'ms = 0'
+                $n = $n -replace '\*\*\d+ ms\*\*', '**0 ms**'
+                $n = $n -replace '`\d+ ms`', '`0 ms`'
+                $n = $n -replace '\(\d+ ms\)', '(0 ms)'
+                $n = $n -replace '\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}', '2000-01-01 00:00:00'
+                return $n
+            }
+
+            $bloco = {
+                #* etapa de paridade
+                'linha-alpha'
+                'linha-beta'
+            }
+
+            foreach ($fmt in @('xml', 'json', 'markdown', 'yaml', 'toml')) {
+                $clipOut = Invoke-IcpTeste $bloco @{ Format = $fmt }
+                $tmpOut = Join-Path $env:TEMP ("icp-paridade-$fmt-$([guid]::NewGuid().ToString('N')).out")
+                try {
+                    icp -Format $fmt -OutFile $tmpOut $bloco
+                    Test-Path -LiteralPath $tmpOut -PathType Leaf | Should -BeTrue
+                    $fileOut = [IO.File]::ReadAllText($tmpOut)
+                    (& $normalize $fileOut) | Should -BeExactly (& $normalize $clipOut)
+                }
+                finally {
+                    Remove-Item -LiteralPath $tmpOut -Force -ErrorAction Ignore
+                }
+            }
+
+            $stdoutOut = @(icp -Stdout $bloco) -join "`r`n"
+            $xmlClip = Invoke-IcpTeste $bloco @{ Format = 'xml' }
+            (& $normalize $stdoutOut) | Should -BeExactly (& $normalize $xmlClip)
+
+            $clipResumo = Invoke-IcpTeste { 'Z' * 1500 } @{ MaxClipboardChars = 300; Raw = $true }
+            $clipResumo | Should -Match 'completo="arquivo"'
+            $mArq = [regex]::Match($clipResumo, '<arquivo>([^<]+)</arquivo>')
+            $mArq.Success | Should -BeTrue
+            Test-Path -LiteralPath $mArq.Groups[1].Value -PathType Leaf | Should -BeTrue
         }
     }
 }
