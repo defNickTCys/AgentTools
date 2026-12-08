@@ -12,8 +12,10 @@ function Get-IcpStatusBarPalette {
 
 function Get-IcpStatusBarSourcePath {
     # Resolve o caminho do arquivo .cs dedicado da barra de status dentro de Tools/icp/Native/.
+    # Join-Path aninhado e caminho relativo com '/': barras invertidas literais virariam um
+    # único nome de segmento em Linux/macOS.
     $toolRoot = if ($script:AgentToolsRoot) {
-        Join-Path $script:AgentToolsRoot 'Tools\icp'
+        Join-Path (Join-Path $script:AgentToolsRoot 'Tools') 'icp'
     }
     elseif ($PSScriptRoot) {
         Split-Path -Parent $PSScriptRoot
@@ -22,9 +24,9 @@ function Get-IcpStatusBarSourcePath {
         return $null
     }
     if (Get-Command Test-AgentToolsRelativeChildPath -ErrorAction Ignore) {
-        return (Test-AgentToolsRelativeChildPath -BaseDir $toolRoot -RelativePath 'Native\IcpStatusBar.cs')
+        return (Test-AgentToolsRelativeChildPath -BaseDir $toolRoot -RelativePath 'Native/IcpStatusBar.cs')
     }
-    return (Join-Path $toolRoot 'Native\IcpStatusBar.cs')
+    return (Join-Path (Join-Path $toolRoot 'Native') 'IcpStatusBar.cs')
 }
 
 function Initialize-IcpStatusBar {
@@ -138,6 +140,15 @@ function Show-IcpDemo {
             Write-Host '[Normal] ╺──── [1/3] 1.4s · nativo: git.exe · git status --short'
             Write-Host '[Alerta 8s] ━╺─── [2/3] 9.2s · ⚠ sem saída há 9s · silencioso: 1 · Invoke-Build'
         }
+        Write-Host '[Conclusão] ╰─ ✓ Resultado: OK (10.6s · compacto)'
+        return
+    }
+    # Fora do Windows (Linux/macOS) a barra de status não compila: a demonstração animada
+    # não tem BuildFrame/FormatPlainLine e cai para a saída estática em vez de falhar.
+    if ($null -eq $barType) {
+        Write-Host 'AgentTools icp -Demo (modo estático: barra de status indisponível nesta plataforma)'
+        Write-Host '[Normal] ╺──── [1/3] 1.4s · nativo: git.exe · git status --short'
+        Write-Host '[Alerta 8s] ━╺─── [2/3] 9.2s · ⚠ sem saída há 9s · silencioso: 1 · Invoke-Build'
         Write-Host '[Conclusão] ╰─ ✓ Resultado: OK (10.6s · compacto)'
         return
     }

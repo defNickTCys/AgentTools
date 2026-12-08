@@ -221,7 +221,9 @@ function icp {
     .PARAMETER CommandTimeoutSeconds
     Tempo limite por comando em segundos (padrão 0 = desligado). Ao atingir o tempo,
     encerra a árvore de processos filhos iniciados por aquele comando, marca o
-    comando como FALHOU e registra o erro no relatório.
+    comando como FALHOU e registra o erro no relatório. Requer rastreamento de filhos
+    Win32: em Linux/macOS o parâmetro não é suportado e o icp avisa na tela antes de
+    executar, executando os comandos sem limite de tempo.
     .PARAMETER KeepBlock
     Mantém visível no histórico do terminal o bloco icp { ... } digitado/colado, em vez
     de recolhê-lo ao iniciar a execução interativa. Limitação: blocos mais altos que a

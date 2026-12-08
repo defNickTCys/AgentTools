@@ -2,7 +2,7 @@
 #   pwsh -NoProfile -NoLogo -Command "Import-Module Pester -MinimumVersion 5.0; Invoke-Pester .\Tests\Core.Tests.ps1"
 
 BeforeAll {
-    $__mod = if ($env:AGENTTOOLS_TEST_MODULE) { $env:AGENTTOOLS_TEST_MODULE } else { Join-Path $PSScriptRoot '..\AgentTools.psd1' }
+    $__mod = if ($env:AGENTTOOLS_TEST_MODULE) { $env:AGENTTOOLS_TEST_MODULE } else { Join-Path $PSScriptRoot '../AgentTools.psd1' }
     Import-Module $__mod -Force
 }
 
@@ -121,7 +121,7 @@ Describe 'AgentTools Core' {
             finally { Remove-Item Env:AGENTTOOLS_TEST_TOOLSROOT -ErrorAction Ignore }
         }
 
-        It 'Test-AgentToolsRelativeChildPath bloqueia junção/reparse point em Import-AgentToolsTool e Resolve-AgentToolsNativeBin' {
+        It 'Test-AgentToolsRelativeChildPath bloqueia junção/reparse point em Import-AgentToolsTool e Resolve-AgentToolsNativeBin' -Tag Windows {
             $extDir = Join-Path $script:TmpTools 'outside-target'
             $null = New-Item -ItemType Directory -Path $extDir -Force
             Set-Content -LiteralPath (Join-Path $extDir 'ext.ps1') -Value 'function Get-OutsideJunctionFn { 1 }'
@@ -152,6 +152,45 @@ Describe 'AgentTools Core' {
                     $r = $env:AGENTTOOLS_TEST_TOOLSROOT
                     { Import-AgentToolsTool -Name 'junctool' -ToolsRoot $r } | Should -Throw '*inválido ou ausente*'
                     $resBin = Resolve-AgentToolsNativeBin -ToolName 'junctool' -BinaryName 'ExtBin' -ToolsRoot $r
+                    $resBin.Available | Should -BeFalse
+                    $resBin.Reason | Should -BeExactly 'invalid-path'
+                }
+            }
+            finally { Remove-Item Env:AGENTTOOLS_TEST_TOOLSROOT -ErrorAction Ignore }
+        }
+
+        It 'Test-AgentToolsRelativeChildPath bloqueia symlink para fora em Import-AgentToolsTool e Resolve-AgentToolsNativeBin' -Skip:$IsWindows {
+            # Espelho Unix do teste de junção: em Linux/macOS o GetAttributes segue o link, então
+            # o bloqueio depende da detecção explícita via LinkTarget em cada segmento.
+            $extDir = Join-Path $script:TmpTools 'outside-target-link'
+            $null = New-Item -ItemType Directory -Path $extDir -Force
+            Set-Content -LiteralPath (Join-Path $extDir 'ext.ps1') -Value 'function Get-OutsideSymlinkFn { 1 }'
+            $extBin = Join-Path $extDir 'ext.bin'
+            [System.IO.File]::WriteAllBytes($extBin, [byte[]](5, 4, 3, 2))
+            $extHash = (Get-FileHash -LiteralPath $extBin -Algorithm SHA256).Hash.ToLowerInvariant()
+
+            $tDir = Join-Path $script:TmpTools 'linktool'
+            $null = New-Item -ItemType Directory -Path $tDir -Force
+            Set-Content -LiteralPath (Join-Path $tDir 'entry.ps1') -Value ''
+            $null = New-Item -ItemType SymbolicLink -Path (Join-Path $tDir 'link') -Target $extDir
+            @"
+@{
+    Name = 'linktool'
+    Version = '0.1.0'
+    Entrypoint = 'entry.ps1'
+    Files = @('link/ext.ps1')
+    NativeBinaries = @{
+        ExtBin = @{ RelativePath = 'link/ext.bin'; Sha256 = '$extHash' }
+    }
+}
+"@ | Set-Content -LiteralPath (Join-Path $tDir 'tool.psd1')
+
+            $env:AGENTTOOLS_TEST_TOOLSROOT = $script:TmpTools
+            try {
+                InModuleScope AgentTools {
+                    $r = $env:AGENTTOOLS_TEST_TOOLSROOT
+                    { Import-AgentToolsTool -Name 'linktool' -ToolsRoot $r } | Should -Throw '*inválido ou ausente*'
+                    $resBin = Resolve-AgentToolsNativeBin -ToolName 'linktool' -BinaryName 'ExtBin' -ToolsRoot $r
                     $resBin.Available | Should -BeFalse
                     $resBin.Reason | Should -BeExactly 'invalid-path'
                 }
@@ -369,7 +408,7 @@ Describe 'AgentTools Core' {
                 Import-AgentToolsCoreModule -Name 'Process'
             }
         }
-        It 'compila ProcessTree no namespace versionado, valida TryKillVerified e preserva processo preexistente em KillNewChildren' {
+        It 'compila ProcessTree no namespace versionado, valida TryKillVerified e preserva processo preexistente em KillNewChildren' -Tag Windows {
             InModuleScope AgentTools {
                 Initialize-AgentToolsProcessTree | Should -BeTrue
                 $pt = Get-AgentToolsProcessTreeType
@@ -451,7 +490,7 @@ Describe 'AgentTools Core' {
             $fakeExe = Join-Path $env:TEMP ("aiu-fake-" + [guid]::NewGuid().ToString('N') + '.cmd')
             Set-Content -LiteralPath $fakeExe -Value "@echo off`r`necho {`"fake`": true} 1>&2`r`nexit 3`r`n"
             $runner = Join-Path $env:TEMP ("at-lazy-run-" + [guid]::NewGuid().ToString('N') + '.ps1')
-            $psdPath = Join-Path $PSScriptRoot '..\AgentTools.psd1'
+            $psdPath = Join-Path $PSScriptRoot '../AgentTools.psd1'
             $codigo = @"
 Import-Module '$($psdPath.Replace("'", "''"))' -Force
 `$m = Get-Module AgentTools
@@ -469,7 +508,7 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
                 $LASTEXITCODE | Should -Be 0
                 $res = ($rawJson | Select-Object -Last 1) | ConvertFrom-Json
                 @($res.AposImport) | Should -BeExactly @('Loader')
-                @($res.AposAiu) | Should -BeExactly @('Loader', 'Masking')
+                @($res.AposAiu) | Should -BeExactly @('Clipboard', 'Loader', 'Masking')
             }
             finally {
                 Remove-Item -LiteralPath $runner, $fakeExe -ErrorAction Ignore
@@ -477,10 +516,10 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
         }
 
         It 'FunctionsToExport e AliasesToExport do AgentTools.psd1 são a união estática das declarações dos tool.psd1' {
-            $psd = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot '..\AgentTools.psd1')
+            $psd = Import-PowerShellDataFile -LiteralPath (Join-Path $PSScriptRoot '../AgentTools.psd1')
             $fnUniao = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
             $aliasUniao = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-            foreach ($dirTool in (Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot '..\Tools') -Directory)) {
+            foreach ($dirTool in (Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot '../Tools') -Directory)) {
                 $manifestoPath = Join-Path $dirTool.FullName 'tool.psd1'
                 if (-not (Test-Path -LiteralPath $manifestoPath -PathType Leaf)) { continue }
                 $manifesto = Import-PowerShellDataFile -LiteralPath $manifestoPath
@@ -724,6 +763,88 @@ Import-Module '$($psdPath.Replace("'", "''"))' -Force
             finally {
                 $env:AGENTTOOLS_NOSTATUS = $nsAntes
                 $env:AGENTTOOLS_ICP_NOSTATUS = $icpNsAntes
+            }
+        }
+    }
+
+    Context '7. Core/Clipboard (backend multiplataforma, override e skip gracioso)' {
+        BeforeAll {
+            # Carregamento preguiçoso: Clipboard só entra quando uma ferramenta o exige.
+            InModuleScope AgentTools { Import-AgentToolsCoreModule -Name 'Clipboard' }
+            $script:ClipCtxAntes = $env:AGENTTOOLS_CLIPBOARD
+        }
+        AfterAll {
+            $env:AGENTTOOLS_CLIPBOARD = $script:ClipCtxAntes
+        }
+
+        It 'Test-AgentToolsRelativeChildPath aceita separadores / e \ (portabilidade dos manifestos)' {
+            InModuleScope AgentTools {
+                $base = Join-Path $TestDrive 'loader-seps'
+                $null = New-Item -ItemType Directory -Path (Join-Path $base 'a/b') -Force
+                Set-Content -LiteralPath (Join-Path $base 'a/b/alvo.ps1') -Value 'x'
+                # Os dois separadores resolvem o mesmo arquivo (os tool.psd1 declaram caminhos de Windows):
+                Test-AgentToolsRelativeChildPath -BaseDir $base -RelativePath 'a\b\alvo.ps1' | Should -Not -BeNullOrEmpty
+                Test-AgentToolsRelativeChildPath -BaseDir $base -RelativePath 'a/b/alvo.ps1' | Should -Not -BeNullOrEmpty
+                # Traversal continua bloqueado nos dois separadores:
+                Test-AgentToolsRelativeChildPath -BaseDir $base -RelativePath 'a\..\..\alvo.ps1' | Should -BeNullOrEmpty
+                Test-AgentToolsRelativeChildPath -BaseDir $base -RelativePath 'a/../../alvo.ps1' | Should -BeNullOrEmpty
+            }
+        }
+
+        It 'override AGENTTOOLS_CLIPBOARD vence: none força skip, windows/setclipboard força Set-Clipboard e utilitários nativos são aceitos' {
+            InModuleScope AgentTools {
+                $anterior = $env:AGENTTOOLS_CLIPBOARD
+                try {
+                    $env:AGENTTOOLS_CLIPBOARD = 'none'
+                    Resolve-AgentToolsClipboardBackend | Should -BeNullOrEmpty
+
+                    foreach ($valor in @('setclipboard', 'windows')) {
+                        $env:AGENTTOOLS_CLIPBOARD = $valor
+                        Resolve-AgentToolsClipboardBackend | Should -BeExactly 'setclipboard'
+                    }
+                    foreach ($valor in @('wl-copy', 'xclip', 'xsel', 'pbcopy')) {
+                        $env:AGENTTOOLS_CLIPBOARD = $valor
+                        Resolve-AgentToolsClipboardBackend | Should -BeExactly $valor
+                    }
+
+                    # Valor desconhecido ignora o override e segue a detecção automática:
+                    $env:AGENTTOOLS_CLIPBOARD = 'desconhecido'
+                    if ($IsWindows) { Resolve-AgentToolsClipboardBackend | Should -BeExactly 'setclipboard' }
+                }
+                finally { $env:AGENTTOOLS_CLIPBOARD = $anterior }
+            }
+        }
+
+        It 'Set-AgentToolsClipboard retorna $false sem backend e $true via Set-Clipboard no backend forçado' {
+            InModuleScope AgentTools {
+                $anterior = $env:AGENTTOOLS_CLIPBOARD
+                try {
+                    # Sem backend (headless/none): skip gracioso, $false e sem exceção:
+                    $env:AGENTTOOLS_CLIPBOARD = 'none'
+                    Set-AgentToolsClipboard -Value 'qualquer-conteudo' | Should -BeFalse
+
+                    # Backend Windows: chama Set-Clipboard (mockado; nunca toca a área real).
+                    $env:AGENTTOOLS_CLIPBOARD = 'setclipboard'
+                    Mock Set-Clipboard { $script:ClipMockValor = $Value; $script:ClipMockChamadas++ }
+                    $script:ClipMockValor = $null
+                    $script:ClipMockChamadas = 0
+                    Set-AgentToolsClipboard -Value 'conteudo-de-teste' | Should -BeTrue
+                    $script:ClipMockChamadas | Should -Be 1
+                    $script:ClipMockValor | Should -BeExactly 'conteudo-de-teste'
+                }
+                finally { $env:AGENTTOOLS_CLIPBOARD = $anterior }
+            }
+        }
+
+        It 'Set-AgentToolsClipboard falha fechado e sem exceção quando o utilitário nativo não existe' -Skip:(-not $IsWindows) {
+            InModuleScope AgentTools {
+                $anterior = $env:AGENTTOOLS_CLIPBOARD
+                try {
+                    # Windows não tem wl-copy: a exceção de Process.Start é capturada e o skip é gracioso ($false).
+                    $env:AGENTTOOLS_CLIPBOARD = 'wl-copy'
+                    Set-AgentToolsClipboard -Value 'conteudo' | Should -BeFalse
+                }
+                finally { $env:AGENTTOOLS_CLIPBOARD = $anterior }
             }
         }
     }

@@ -4,7 +4,8 @@ function Get-IcpLogDirectory {
     # Retorna o caminho da pasta de logs do icp sem criá-la.
     if ($env:AGENTTOOLS_ICP_LOGDIR) { return $env:AGENTTOOLS_ICP_LOGDIR }
     $tmp = if ($env:TEMP) { $env:TEMP } else { [System.IO.Path]::GetTempPath() }
-    return (Join-Path $tmp 'AgentTools\icp-logs')
+    # Join-Path aninhado: 'AgentTools\icp-logs' com '\' literal viraria um único nome de pasta em Linux/macOS.
+    return (Join-Path (Join-Path $tmp 'AgentTools') 'icp-logs')
 }
 
 function Clear-IcpOldLog {
@@ -125,7 +126,7 @@ function Complete-IcpReportDelivery {
     $algumInterativo = $Eng.ModoInterativo -or (@($Eng.Res | Where-Object { $_.Interativo }).Count -gt 0)
     $flags = Get-IcpFlagList -Explain:$Eng.Explicar -Raw:$Eng.Raw -ContinueOnError:$Eng.Continuar `
         -Step:$Eng.PassoAPassoInicial -NoMask:(-not $Eng.Mascarar) -AllowTrailingBackslash:$Eng.PermitirBarra `
-        -AllowedExitCodes $Eng.AllowedExitCodes -CommandTimeoutSeconds $Eng.TimeoutSeg `
+        -AllowedExitCodes $Eng.AllowedExitCodes -CommandTimeoutSeconds $(if ($Eng.TemProcessTree) { $Eng.TimeoutSeg } else { 0 }) `
         -Interactive:$algumInterativo
 
     $model = New-IcpReportModel -VersaoIcp $script:AgentToolsVersion -Formato $Eng.Formato -Explain:$Eng.Explicar `
@@ -186,7 +187,13 @@ function Complete-IcpReportDelivery {
 
     $copiou = $false
     if (-not $Eng.ModoOut -and -not $Eng.ModoStdout -and -not $Eng.SemClip) {
-        try { Set-Clipboard -Value $clip -ErrorAction Stop; $copiou = $true }
+        # Backend multiplataforma: indisponibilidade (headless/Linux sem utilitário) avisa sem
+        # erro fatal; no backend Windows a exceção do Set-Clipboard propaga e o diagnóstico
+        # real é preservado na mensagem ao operador.
+        try {
+            if (Set-AgentToolsClipboard -Value $clip) { $copiou = $true }
+            else { & $emitLine 'icp: não consegui copiar para a área de transferência (indisponível neste ambiente).' ([ConsoleColor]::Yellow) }
+        }
         catch { & $emitLine "icp: não consegui copiar para a área de transferência: $_" ([ConsoleColor]::Yellow) }
     }
 

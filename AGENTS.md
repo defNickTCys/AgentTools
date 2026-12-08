@@ -102,7 +102,8 @@ Regras da validação:
 
 ### Checks do CI antes de declarar entrega
 
-- Depois de cada push, confira os checks do PR no commit mais recente. Os dois jobs do workflow `AgentTools CI`, `Hygiene (secrets, links, scope)` e `Validate PowerShell Module`, precisam terminar com sucesso.
+- Depois de cada push, confira os checks do PR no commit mais recente. Os jobs `Hygiene (secrets, links, scope)` e `Validate PowerShell Module` do workflow `AgentTools CI` precisam terminar com sucesso.
+- Para mudanças que executam a validação completa, confira também o job `Validate PowerShell Module (ubuntu-latest)`, que executa manifesto, PSScriptAnalyzer e Pester no Linux, excluindo os testes `Windows` e `InteractiveConsole`.
 - Com check pendente, cancelado ou vermelho, a entrega não está concluída. Relate o estado e o link da execução, corrija a causa na mesma branch e envie novo push. Não contorne o check.
 - PR que só altera documentação (`*.md`, `LICENSE` ou imagens de `docs/`) pula os passos de PowerShell no CI, e `Validate PowerShell Module` fica só com a conferência de BOM e quebras de linha. Aí o portão local não é exigido, mas a conferência de BOM e quebras de linha continua valendo.
 - Exceção: mudança em `Tools/icp/Contracts/`, mesmo em arquivo `.md`, faz o CI rodar a validação completa. Um PR assim precisa passar pelo portão local.

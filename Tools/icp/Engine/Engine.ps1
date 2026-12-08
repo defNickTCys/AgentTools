@@ -798,6 +798,11 @@ function Invoke-IcpEngine {
                 if ($__eng.TemProcessTree) {
                     $__eng.BaseFilhosLote = Get-AgentToolsProcessBaseline -RootPid $PID
                 }
+                if ($__timeoutSeg -gt 0 -and -not $__eng.TemProcessTree) {
+                    # Rastreamento de filhos (Win32/toolhelp32) não compila fora do Windows:
+                    # avisa explicitamente em vez de ignorar o parâmetro em silêncio.
+                    Write-Host '[AVISO] icp: -CommandTimeoutSeconds não é suportado nesta plataforma (rastreamento de filhos Win32 indisponível); o limite será ignorado.' -ForegroundColor Yellow
+                }
                 if ($__eng.TemStatusBar -and ($__usarStatus -or $__timeoutSeg -gt 0)) {
                     $__barType = Get-IcpStatusBarType
                     $__eng.Status = $__barType::new($__usarStatus, $__interativo, (Get-IcpStatusBarPalette))

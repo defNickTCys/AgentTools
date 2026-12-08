@@ -3,7 +3,7 @@
     Version           = '1.1.0'
     Entrypoint        = 'icp.ps1'
     ExportedFunctions = @('icp')
-    RequiresCore      = @('Loader', 'Masking', 'Theme', 'Terminal', 'Process')
+    RequiresCore      = @('Loader', 'Masking', 'Theme', 'Terminal', 'Process', 'Clipboard')
     Files             = @(
         'Engine\PreFlight.ps1'
         'Features\Report\ReportModel.ps1'

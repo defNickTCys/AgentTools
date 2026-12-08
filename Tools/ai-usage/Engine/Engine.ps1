@@ -77,11 +77,15 @@ function Invoke-AiUsageEngine {
     }
     $saida = Format-AiUsageReport -Entries $entries -Format $Format
 
-    # 4. Entrega: clipboard opcional (ignorado em SSH) e saída limpa no pipeline para o operador e o icp.
+    # 4. Entrega: clipboard opcional com backend multiplataforma (ignorado em SSH; skip gracioso
+    #    sem erro fatal em hosts headless/Linux sem wl-copy/xclip/xsel) e saída limpa no pipeline
+    #    para o operador e o icp.
     $emSsh = -not [string]::IsNullOrEmpty($env:SSH_CONNECTION)
     if ($Clip -and -not $emSsh) {
         try {
-            Set-Clipboard -Value $saida -ErrorAction Stop
+            if (-not (Set-AgentToolsClipboard -Value $saida)) {
+                Write-Verbose 'ai-usage: área de transferência indisponível neste ambiente; saída entregue apenas no stdout/pipeline.'
+            }
         }
         catch {
             Write-Error -Message "ai-usage: falha ao copiar para a área de transferência: $($_.Exception.Message)" -ErrorId 'AiUsageClipboardFailed'
@@ -128,16 +132,18 @@ function Resolve-AiUsageBarCommand {
         if ($caminho -and (Test-Path -LiteralPath $caminho -PathType Leaf)) { return $caminho }
         return $null
     }
-    $cmd = Get-Command -Name $Executable -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $cmd = Get-Command -Name $Executable -CommandType Application -ErrorAction Ignore | Select-Object -First 1
     if ($cmd -and -not [string]::IsNullOrEmpty($cmd.Source)) { return $cmd.Source }
     if ($IsWindows -and $Executable -eq 'ai-usagebar' -and $env:LOCALAPPDATA) {
         $fallback = Join-Path $env:LOCALAPPDATA 'Programs/ai-usagebar/ai-usagebar.exe'
         if (Test-Path -LiteralPath $fallback -PathType Leaf) {
             # Não seguir redirecionamentos nas partes específicas da instalação automática.
-            $atual = Get-Item -LiteralPath $fallback -Force -ErrorAction SilentlyContinue
+            # Ignore em vez de SilentlyContinue: SilentlyContinue registraria erros silenciosos
+            # em $Error/$global:Error (visíveis ao icp como "+1 erro silencioso").
+            $atual = Get-Item -LiteralPath $fallback -Force -ErrorAction Ignore
             for ($i = 0; $i -lt 3 -and $null -ne $atual; $i++) {
                 if ($atual.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $null }
-                $atual = Get-Item -LiteralPath ([IO.Path]::GetDirectoryName($atual.FullName)) -Force -ErrorAction SilentlyContinue
+                $atual = Get-Item -LiteralPath ([IO.Path]::GetDirectoryName($atual.FullName)) -Force -ErrorAction Ignore
                 if ($null -eq $atual) { return $null }
             }
             return $fallback

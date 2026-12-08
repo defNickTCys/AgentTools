@@ -4,7 +4,7 @@
     Entrypoint        = 'ai-usage.ps1'
     ExportedFunctions = @('Get-AiUsage')
     Aliases           = @{ 'aiu' = 'Get-AiUsage' }
-    RequiresCore      = @('Loader', 'Masking')
+    RequiresCore      = @('Loader', 'Masking', 'Clipboard')
     Files             = @(
         'Engine\Parser.ps1'
         'Features\Formatter.ps1'

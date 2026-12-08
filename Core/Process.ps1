@@ -7,6 +7,12 @@
 function Initialize-AgentToolsProcessTree {
     # Compila sob demanda o snapshot Win32 da árvore de processos filhos com validação GetProcessTimes (sem carregar no import).
     if ($null -ne (Get-AgentToolsProcessTreeType)) { return $true }
+    if (-not $IsWindows) {
+        # Os P/Invoke Win32 (kernel32/toolhelp32) só existem no Windows: em Linux/macOS o
+        # fallback seguro é não compilar. Os wrappers abaixo retornam vazio/$null e o icp
+        # segue sem monitoramento de filhos, sem quebrar o Import-Module nem os relatórios.
+        return $false
+    }
     $ns = if ($script:AgentToolsTypeNamespace) { $script:AgentToolsTypeNamespace } else { 'AgentTools.V1_1_0' }
     $src = @"
 using System;
