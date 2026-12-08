@@ -1,0 +1,12 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "iconPath": "assets/icon.svg",
+  "defaultThreadEnvMode": "worktree",
+  "scripts": [
+    {
+      "name": "Validar (portão local)",
+      "command": "pwsh -NoProfile -NoLogo -Command '$ErrorActionPreference = \"Stop\"; $t = Get-Content -Raw -LiteralPath AGENTS.md; $m = [regex]::Match($t, \"(?s)### Port.o local.*?\\x60{3}powershell\\r?\\n(.*?)\\r?\\n\\x60{3}\"); if (-not $m.Success) { throw \"Portão local não encontrado no AGENTS.md\" }; Invoke-Expression $m.Groups[1].Value; exit $LASTEXITCODE'",
+      "icon": "test"
+    }
+  ]
+}
