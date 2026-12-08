@@ -140,6 +140,7 @@ Confira BOM e quebras de linha antes e depois de editar.
 No perfil ACP do Antigravity dentro do T3 Code, as regras globais do ecossistema podem não ser injetadas na sessão. Por isso as que valem para este repositório estão registradas aqui.
 
 - **Escopo:** `1 Issue = 1 Thread = 1 PR`, com `Closes #N`. Atualize um PR já aberto com `gh pr edit`; não feche e recrie.
+- **PRs completos:** ao abrir o PR, preencha integralmente `.github/pull_request_template.md` (todas as seções, sem omitir nenhuma), envie-o com `--body-file <arquivo>` e informe sempre `--label` (no mínimo `area:*`; ex.: `gh pr create --draft --body-file <arquivo> --label <labels>`). Corpo reduzido que omita seções do template ou PR sem label não é aceito.
 - **Delegação:** é autônoma dentro de Issues já autorizadas, no menor tier suficiente. Overage, decisão de arquitetura e qualquer saída do escopo pedem confirmação do operador.
 - **Briefs de delegação:** liste os comandos um por chamada, com caminhos literais. Não encadeie com `;`, `&&` ou `|`, não passe caminho por variável (`$var = "..."; comando "$var\..."`) e não use `python -c`. No Windows (`pwsh`), prefira caminhos literais em comando único. Diante de bloqueio ou pedido de aprovação, não reformule o comando para contornar.
 - **`AV`/`AT` (`ADR-031`):** os perfis consumer do Antigravity (`antigravity`, ou `AV`, e `antigravity_2`, ou `AT`) têm uso estritamente sequencial. Nunca rode threads, subagentes ou delegações dos dois perfis em paralelo no mesmo host; a troca entre eles é manual. Para paralelizar, use provedores distintos. Nunca leia nem reutilize tokens OAuth do Antigravity fora do runtime oficial.
@@ -152,8 +153,8 @@ Preserve as assinaturas públicas da `icp`: `icp { ... }` continua válido, com 
 ### Autoria e rastreio
 
 - `Author` e `Committer` dos commits feitos por agentes são a identidade neutra do papel, um GitHub App na forma `<slug>[bot]` (`ADR-033`, aceita em `ecossistema-agentes`). A conta pessoal do mantenedor (`defNickTCys`) deixa de ser essa identidade.
-- Quem commita é o Lead, com o App `builder`, na Opção B do ecossistema: frente autorizada pelo operador, `git commit` só na branch de trabalho, push não destrutivo e PR aberto depois dos portões. Workers e subagentes continuam sem `git commit`, `push` ou `merge` (`ADR-004`). O merge é manual e fica com o operador.
-- A identidade e o token vêm só do helper `scripts/agent-identity.ps1 -Action Run -Role builder` do `ecossistema-agentes`. O token de instalação vale apenas para aquele processo e é revogado ao final. Não use PAT pessoal nem `git config --global` de identidade ou token, e não execute o helper a partir de worker ou subagente.
+- Quem commita é o Lead, com o App `builder`, na Opção B do ecossistema: frente autorizada pelo operador, `git commit` só na branch de trabalho, push não destrutivo e PR aberto depois dos portões. Workers e subagentes continuam sem `git commit`, `push` ou `merge` (`ADR-004`). O merge é manual e fica com o operador. Em `.github/workflows/**`, o commit continua `[bot]`, mas o push e o PR ficam com o operador (`Workflows: No access`).
+- A identidade e o token vêm só do helper `C:\Users\vieir\Documents\ecossistema-agentes\scripts\agent-identity.ps1 -Action Run -Role builder -Repository defNickTCys/AgentTools -- <comando> [args...]` (caminho canônico do script no host do operador, dentro do repositório `ecossistema-agentes`; `-Action Run` exige o comando-filho após as opções). O token de instalação vale apenas para aquele processo e é revogado ao final. Não use PAT pessoal nem `git config --global` de identidade ou token, e não execute o helper a partir de worker ou subagente.
 
 | Papel | Identidade git | Permissões |
 |---|---|---|
